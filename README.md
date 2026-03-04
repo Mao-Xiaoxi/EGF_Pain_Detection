@@ -1,10 +1,10 @@
-# 基于YOLO的疼痛识别系统
+# 多模态疼痛识别系统
 
 
 
 ## 项目简介
 
-这是一个基于YOLO的疼痛识别系统，使用Vue3前端和Python Flask后端。
+这是一个多模态疼痛识别系统，使用Vue3前端和Python Flask后端。
 
 
 
@@ -14,7 +14,9 @@
 
 - 后端：Python Flask
 
-- 深度学习：YOLO
+- 深度学习：
+  - YOLO
+
 - 项目管理：GitHub
 
 
