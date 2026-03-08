@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EGF System-多模态实时评估系统</title>
+    <!-- 引入外部资源 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css"
+      rel="stylesheet"/>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <!-- 引入自定义CSS -->
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='style.css') }}"
+    />
+
+    <!-- Tailwind 配置 -->
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              primary: "#3B82F6",
+              secondary: "#10B981",
+              accent: "#8B5CF6",
+              dark: "#1E293B",
+              light: "#F8FAFC",
+            },
+            fontFamily: {
+              inter: ["Inter", "system-ui", "sans-serif"],
+            },
+          },
+        },
+      };
+    </script>
+  </head>
+  <body class="font-inter bg-gray-50 text-dark min-h-screen">
+    <!-- 导航栏 -->
+    <header
+      class="bg-white shadow-md fixed w-full top-0 z-50 transition-all duration-300"
+      id="navbar"
+    >
+      <div
+        class="container mx-auto px-4 py-3 flex justify-between items-center"
+      >
+        <div class="flex items-center space-x-2">
+          <i class="fa fa-line-chart text-primary text-2xl"></i>
+          <h1 class="text-xl font-bold text-primary">
+            EGF System-多模态实时评估系统
+          </h1>
+        </div>
+        <nav>
+          <ul class="flex space-x-6">
+            <li>
+              <a href="index.html" class="text-primary font-medium"
+                ><i class="fa fa-home mr-1"></i>首页</a
+              >
+            </li>
+            <li>
+            <a href="patients_overview.html" class="hover:text-primary transition-custom"
+              ><i class="fa fa-users mr-1"></i>患者数据总览</a
+            >
+            </li>
+            <li>
+              <a href="#" class="hover:text-primary transition-custom"
+                ><i class="fa fa-question-circle mr-1"></i>帮助</a
+              >
+            </li>
+            <li>
+              <a href="#" class="hover:text-primary transition-custom"
+                ><i class="fa fa-info-circle mr-1"></i>关于</a
+              >
+            </li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="container mx-auto px-4 pt-24 pb-16">
+      <!-- 页面标题 -->
+      <div class="text-center mb-12">
+        <h2 class="text-[clamp(1.8rem,4vw,2.5rem)] font-bold mb-3">
+          面部视频与生理数据可视化
+        </h2>
+        <p class="text-gray-600 max-w-2xl mx-auto">
+          上传患者面部视频和包含time、gsr、ecg的CSV/Excel文件，生成动态坐标图表
+        </p>
+      </div>
+
+      <div class="bg-white rounded-xl p-6 mb-10 card-shadow">
+        <h3 class="text-xl font-semibold mb-4 flex items-center">
+          <i class="fa fa-upload text-primary mr-2"></i>文件上传
+        </h3>
+
+        <div class="grid md:grid-cols-3 gap-6">
+          <!-- 视频上传 -->
+          <div
+            class="upload-section border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-primary transition-custom cursor-pointer"
+            id="videoUploadArea"
+          >
+            <input type="file" id="videoFile" accept="video/*" class="hidden" />
+            <i class="fa fa-video-camera text-4xl text-gray-400 mb-3"></i>
+            <h4 class="font-medium mb-2">上传视频文件</h4>
+            <p class="text-sm text-gray-500">支持MP4、WebM等格式</p>
+            <p id="videoFileName" class="mt-2 text-sm text-primary hidden"></p>
+          </div>
+
+          <!-- GSR上传 -->
+          <div
+            class="upload-section border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-secondary transition-custom cursor-pointer"
+            id="gsrUploadArea"
+          >
+            <input
+              type="file"
+              id="gsrFile"
+              accept=".xlsx,.xls,.csv"
+              class="hidden"
+            />
+            <i class="fa fa-table text-4xl text-gray-400 mb-3"></i>
+            <h4 class="font-medium mb-2">上传GSR数据文件</h4>
+            <p class="text-sm text-gray-500">
+              包含time、gsr列（支持Excel/CSV）
+            </p>
+            <p id="gsrFileName" class="mt-2 text-sm text-secondary hidden"></p>
+          </div>
+
+          <!-- ECG上传 -->
+          <div
+            class="upload-section border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-secondary transition-custom cursor-pointer"
+            id="ecgUploadArea"
+          >
+            <input
+              type="file"
+              id="ecgFile"
+              accept=".xlsx,.xls,.csv"
+              class="hidden"
+            />
+            <i class="fa fa-table text-4xl text-gray-400 mb-3"></i>
+            <h4 class="font-medium mb-2">上传ECG数据文件</h4>
+            <p class="text-sm text-gray-500">
+              包含time、ecg列（支持Excel/CSV）
+            </p>
+            <p id="ecgFileName" class="mt-2 text-sm text-secondary hidden"></p>
+          </div>
+        </div>
+
+        <div
+          class="mt-6 text-center flex flex-col sm:flex-row justify-center gap-4"
+        >
+          <button
+            id="processBtn"
+            class="bg-primary hover:bg-primary/90 text-white px-6 py-3 rounded-lg font-medium transition-custom disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled>
+            <i class="fa fa-cog mr-2"></i>处理并展示
+          </button>
+          <button
+            id="playPauseBtn"
+            class="bg-accent hover:bg-accent/90 text-white px-6 py-3 rounded-lg font-medium transition-custom disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled
+          >
+            <i class="fa fa-play mr-2" id="playPauseIcon"></i>
+            <span id="playPauseText">开始动态展示</span>
+          </button>
+        </div>
+
+        <div class="mt-6 text-center">
+          <button
+            id="submitToBackend"
+            class="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-lg font-medium transition-custom disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled
+          >
+            <i class="fa fa-send mr-2"></i>计算疼痛等级
+          </button>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-[60%_38%] gap-6">
+        <!-- 左侧：疼痛等级 + 视频 -->
+        <div class="flex flex-col gap-6">
+          <!-- 疼痛等级结果展示区域 -->
+          <div
+            class="bg-white rounded-xl overflow-hidden card-shadow"
+            id="painResultContainer"
+          >
+            <div class="p-4 bg-gray-50 border-b border-gray-100">
+              <h3 class="font-semibold flex items-center text-base">
+                <div class="flex items-center mr-4">
+                  <i class="fa fa-heartbeat text-red-500 mr-2"></i
+                  >疼痛等级评估结果
+                </div>
+                <button
+                  id="showDescBtn"
+                  class="flex items-center text-blue-600 hover:text-blue-800 text-sm cursor-pointer"
+                >
+                  <i class="fa fa-info-circle mr-1"></i>评估说明
+                </button>
+              </h3>
+            </div>
+
+            <!-- 详细说明弹窗 -->
+            <div
+              id="painDescPopup"
+              class="fixed inset-0 bg-black bg-opacity-30 flex items-center justify-center z-50 hidden"
+            >
+              <div
+                class="bg-white rounded-xl p-6 w-full max-w-md mx-4 shadow-2xl transform transition-all"
+              >
+                <div class="flex justify-between items-center mb-4">
+                  <h4 class="text-lg font-semibold text-gray-800">
+                    疼痛等级详细说明
+                  </h4>
+                  <button
+                    id="closeDescBtn"
+                    class="text-gray-500 hover:text-gray-700 transition-colors"
+                  >
+                    <i class="fa fa-times text-lg"></i>
+                  </button>
+                </div>
+
+                <div class="space-y-4 text-gray-700">
+                  <div class="flex items-start">
+                    <div
+                      class="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center text-green-600 font-bold mr-3 mt-0.5">0
+                    </div>
+                    <div>
+                      <p class="font-medium">无痛</p>
+                      <p class="text-sm text-gray-600 mt-1">
+                        无任何疼痛感觉，身体处于舒适状态
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="flex items-start">
+                    <div
+                      class="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center text-green-600 font-bold mr-3 mt-0.5"
+                    >
+                      1
+                    </div>
+                    <div>
+                      <p class="font-medium">轻微疼痛</p>
+                      <p class="text-sm text-gray-600 mt-1">
+                        有极轻微的不适感，完全不影响日常活动
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="flex items-start">
+                    <div
+                      class="w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center text-yellow-600 font-bold mr-3 mt-0.5"
+                    >
+                      2
+                    </div>
+                    <div>
+                      <p class="font-medium">轻度疼痛</p>
+                      <p class="text-sm text-gray-600 mt-1">
+                        有明显疼痛感觉，但仍可正常进行大部分活动
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="flex items-start">
+                    <div
+                      class="w-8 h-8 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 font-bold mr-3 mt-0.5"
+                    >
+                      3
+                    </div>
+                    <div>
+                      <p class="font-medium">中度疼痛</p>
+                      <p class="text-sm text-gray-600 mt-1">
+                        疼痛较明显，部分日常活动受到影响，注意力会被分散
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="flex items-start">
+                    <div
+                      class="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center text-red-600 font-bold mr-3 mt-0.5"
+                    >
+                      4
+                    </div>
+                    <div>
+                      <p class="font-medium">重度疼痛</p>
+                      <p class="text-sm text-gray-600 mt-1">
+                        疼痛剧烈，严重影响日常活动，难以集中注意力
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    class="mt-4 p-3 bg-blue-50 rounded-lg text-sm text-blue-700"
+                  >
+                    <i class="fa fa-lightbulb-o mr-2"></i>
+                    系统通过融合分析视频中的面部表情特征与生理信号（GSR/ECG）数据，自动评估得出疼痛等级，范围为0-4分。
+                  </div>
+                </div>
+
+                <div class="mt-6">
+                  <button
+                    id="confirmBtn"
+                    class="w-full py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                  >
+                    我已了解
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-3">
+              <div class="flex flex-col md:flex-row items-center gap-3">
+                <!-- 疼痛等级可视化 -->
+                <div class="w-full md:w-7/12">
+                  <div class="bg-gray-100 rounded-full h-3 mb-1">
+                    <div
+                      id="painLevelBar"
+                      class="h-3 rounded-full transition-all duration-1000 ease-out"
+                      style="
+                        width: 50%;
+                        background: linear-gradient(
+                          90deg,
+                          #10b981,
+                          #f59e0b,
+                          #ef4444
+                        );
+                      "
+                    ></div>
+                  </div>
+                  <div class="flex justify-between text-sm text-gray-500">
+                    <span>0 </span>
+                    <span>1</span>
+                    <span>2</span>
+                    <span>3</span>
+                    <span>4</span>
+                  </div>
+                </div>
+                <p id="painLevelDesc" class="w-full md:w-auto md:flex-shrink-0 text-gray-700 ml-2 mr-2">--------</p>
+                <!-- 疼痛等级数值 -->
+                <div class="w-full md:w-1/6 text-center md:text-left">
+                  <div
+                    class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-red-50 border-3 border-red-100">
+                    <span id="painLevelValue" class="text-2xl font-bold text-red-600">0</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 视频展示窗口 -->
+          <div
+            class="bg-white rounded-xl overflow-hidden card-shadow flex-grow"
+          >
+            <div class="p-3 bg-gray-50 border-b border-gray-100">
+              <h3 class="font-semibold flex items-center">
+                <i class="fa fa-video-camera text-primary mr-2"></i>视频展示
+              </h3>
+            </div>
+            <div class="p-3">
+              <div
+                id="videoContainer"
+                class="w-full h-[410px] bg-gray-100 rounded-lg flex items-center justify-center"
+              >
+                <div class="text-center text-gray-400" id="videoPlaceholder">
+                  <i class="fa fa-film text-4xl mb-2"></i>
+                  <p>请上传视频文件</p>
+                </div>
+                <video
+                  id="videoPlayer"
+                  class="w-full h-full object-contain hidden"
+                  controls
+                ></video>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧：两个图表 -->
+        <div class="flex flex-col gap-6">
+          <!-- GSR图表展示窗口 -->
+          <div class="bg-white rounded-xl overflow-hidden card-shadow">
+            <div class="p-3 bg-gray-50 border-b border-gray-100">
+              <h3 class="font-semibold flex items-center">
+                <i class="fa fa-line-chart text-secondary mr-2"></i>Time-GSR图表
+              </h3>
+            </div>
+            <div class="p-3">
+              <div
+                class="aspect-video bg-gray-100 rounded-lg flex items-center justify-center"
+              >
+                <div class="text-center text-gray-400" id="gsrChartPlaceholder">
+                  <i class="fa fa-bar-chart text-4xl mb-2"></i>
+                  <p>请上传GSR文件</p>
+                </div>
+                <canvas id="gsrChart" class="w-full h-full hidden"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- ECG图表展示窗口 -->
+          <div class="bg-white rounded-xl overflow-hidden card-shadow">
+            <div class="p-3 bg-gray-50 border-b border-gray-100">
+              <h3 class="font-semibold flex items-center text-base">
+                <i class="fa fa-area-chart text-accent mr-2"></i>Time-ECG 图表
+              </h3>
+            </div>
+            <div class="p-4">
+              <div
+                class="aspect-video bg-gray-100 rounded-lg flex items-center justify-center"
+              >
+                <div class="text-center text-gray-400" id="ecgChartPlaceholder">
+                  <i class="fa fa-pie-chart text-4xl mb-2"></i>
+                  <p>请上传ECG文件</p>
+                </div>
+                <canvas id="ecgChart" class="w-full h-full hidden"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 页脚 -->
+    <footer class="bg-dark text-white py-8">
+      <div class="container mx-auto px-4">
+        <div class="text-center">
+          <p class="mb-2">EGF System-多模态实时评估系统 &copy; 2025</p>
+          <p class="text-sm text-gray-400">支持视频播放与患者生理数据可视化</p>
+        </div>
+      </div>
+    </footer>
+
+    <!-- 引入自定义JavaScript -->
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+  </body>
+</html>
