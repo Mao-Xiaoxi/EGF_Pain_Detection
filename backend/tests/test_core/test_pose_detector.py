@@ -1,7 +1,7 @@
 """姿态检测器测试"""
 
 import numpy as np
-from app.core.pose.pose_detector import PoseDetector
+from backend.app.core.pose.pose_detector import PoseDetector
 import cv2
 import time
 
@@ -9,7 +9,7 @@ import time
 if __name__ == '__main__':
     pose_detector = PoseDetector('D:\code\python\ECG_Pain_Detection\models\weights\yolo26s-pose.pt')
     
-    cap = cv2.VideoCapture(3)
+    cap = cv2.VideoCapture(0)
     
     if not cap.isOpened():
         print("无法打开摄像头")

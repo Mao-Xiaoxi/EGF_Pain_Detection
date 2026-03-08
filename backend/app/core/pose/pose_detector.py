@@ -35,7 +35,19 @@ class PoseDetector:
         """
         result = self.detect_pose(image)
 
+        # 提取关键点数据
+        keypoints = []
+        if result.keypoints is not None:
+            keypoints_data = result.keypoints.data.cpu().numpy()  # 假设是tensor
+            for person in keypoints_data:
+                person_keypoints = []
+                for kp in person:
+                    x, y, conf = kp
+                    person_keypoints.append({'x': float(x), 'y': float(y), 'confidence': float(conf)})
+                keypoints.append(person_keypoints)
+
         return {
             'success': True,
-            'data': result
+            'keypoints': keypoints,
+            'num_persons': len(keypoints)
         }

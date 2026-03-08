@@ -63,6 +63,79 @@ ECG_Pain_Detection/
 └── README.md                       # 项目说明
 ```
 
+### 前端文件结构
+
+```bash
+frontend/
+├── public/                     # 公共静态资源（不会被 webpack 处理）
+│   ├── favicon.ico
+│   └── index.html              # 主 HTML 文件
+├── src/
+│   ├── api/                     # API 接口层（统一管理所有后端请求）
+│   │   ├── modules/             # 按业务模块拆分的 API
+│   │   │   ├── user.js
+│   │   │   └── product.js
+│   │   └── request.js           # 封装的 axios 实例及拦截器
+│   ├── assets/                   # 静态资源（会被 webpack 处理）
+│   │   ├── images/
+│   │   ├── styles/               # 全局样式（variables, mixins）
+│   │   │   └── main.scss
+│   │   └── fonts/
+│   ├── components/                # 公共组件（通用、可复用）
+│   │   ├── common/                # 基础通用组件（Button, Input 等）
+│   │   └── business/              # 业务相关复用组件
+│   ├── composables/                # Vue3 组合式函数（共享逻辑）
+│   │   ├── useAuth.js
+│   │   ├── usePagination.js
+│   │   └── useTheme.js
+│   ├── layouts/                    # 布局组件（如默认布局、无侧边栏布局）
+│   │   ├── DefaultLayout.vue
+│   │   └── BlankLayout.vue
+│   ├── plugins/                     # 插件（如第三方库注册）
+│   │   ├── vant.js
+│   │   └── index.js
+│   ├── router/                      # 路由配置
+│   │   ├── modules/                 # 按模块拆分的路由
+│   │   │   ├── user.js
+│   │   │   └── product.js
+│   │   └── index.js                 # 路由主入口
+│   ├── store/                        # 状态管理（Pinia 或 Vuex）
+│   │   ├── modules/                  # 按模块拆分的 store
+│   │   │   ├── user.js
+│   │   │   └── cart.js
+│   │   └── index.js                  # store 主入口
+│   ├── styles/                        # 全局样式（另一种组织方式，也可以合并到 assets/styles）
+│   │   ├── variables.scss
+│   │   └── global.scss
+│   ├── utils/                          # 工具函数
+│   │   ├── format.js
+│   │   ├── validate.js
+│   │   └── index.js
+│   ├── views/                           # 页面视图组件（按模块划分）
+│   │   ├── user/
+│   │   │   ├── UserList.vue
+│   │   │   └── UserDetail.vue
+│   │   └── product/
+│   │       ├── ProductList.vue
+│   │       └── ProductDetail.vue
+│   ├── App.vue                           # 根组件
+│   └── main.js                            # 应用入口
+├── tests/                                  # 测试目录
+│   ├── unit/                               # 单元测试
+│   │   ├── components/
+│   │   └── composables/
+│   ├── e2e/                                # 端到端测试
+│   └── setup.js                            # 测试配置
+├── .env.development                         # 环境变量（开发）
+├── .env.production                           # 环境变量（生产）
+├── .eslintrc.js                              # ESLint 配置
+├── .prettierrc.js                             # Prettier 配置
+├── index.html                                 # 如果使用 Vite，有时放在根目录
+├── package.json
+├── README.md
+├── vite.config.js                             # Vite 配置文件（或 vue.config.js）
+└── ...
+```
 
 
 ## 开发规范
