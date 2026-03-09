@@ -3,14 +3,6 @@
 应用主包，聚合所有业务子模块。
 将常用子包导入到命名空间。
 """
-
-# 导入子模块，使其成为包的属性，方便外部通过 app.api、app.models 等访问
-from . import api
-from . import core
-from . import models
-from . import services
-from . import utils
-
 # 从顶层包导入扩展实例，避免循环导入问题
 from .. import socketio
 
@@ -21,4 +13,4 @@ from .. import socketio
 # db = SQLAlchemy()
 
 # 定义包的公开接口，明确哪些模块可以被外部导入
-__all__ = ['api', 'core', 'services']
+__all__ = ['api', 'core', 'services', 'socketio']

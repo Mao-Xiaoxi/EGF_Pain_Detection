@@ -6,4 +6,5 @@
 - ECG信号处理 (待实现)
 """
 
-from .pose import *
+from .pose import PoseDetector
+from .video_process import VideoProcessor

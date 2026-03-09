@@ -20,7 +20,7 @@ class PoseDetector:
         Args:
             image:输入图像
         :return:
-            检测结果
+            检测结果:keypoijnts, confidence
         """
         results=self.model(image)
         return results[0]
@@ -48,6 +48,5 @@ class PoseDetector:
 
         return {
             'success': True,
-            'keypoints': keypoints,
-            'num_persons': len(keypoints)
+            'keypoints': keypoints
         }

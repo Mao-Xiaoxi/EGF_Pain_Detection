@@ -1,14 +1,16 @@
 """姿态检测器测试"""
 
 import numpy as np
-from backend.app.core.pose.pose_detector import PoseDetector
+from app.core.pose.pose_detector import PoseDetector
 import cv2
 import time
 
 
 if __name__ == '__main__':
-    pose_detector = PoseDetector('D:\code\python\ECG_Pain_Detection\models\weights\yolo26s-pose.pt')
-    
+    pose_detector = PoseDetector(r'D:\code\python\ECG_Pain_Detection\models\weights\yolo26s-pose.pt')
+    if pose_detector.model is None:
+        print("模型加载失败，请检查路径和文件是否存在")
+        exit()
     cap = cv2.VideoCapture(0)
     
     if not cap.isOpened():
@@ -19,13 +21,8 @@ if __name__ == '__main__':
         if not ret:
             break
         results=pose_detector.predict(frame)
-        if results['success']:
-            for result in results['data']:
-                kpts = result.keypoints.xy[0].cpu().numpy()
-                
-                # 画关键点
-                for (x, y) in kpts:
-                    cv2.circle(frame, (int(x), int(y)), 2, (0, 255, 0), -1)
+        # if results['success']:
+        #     print("keypoints:", results['keypoints'])
                     
         cv2.imshow('Pose Detection', frame)
         
