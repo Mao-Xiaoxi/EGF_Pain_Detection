@@ -1,0 +1,24 @@
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import path from 'path'
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [vue()],
+  // 路径别名（方便导入文件）
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, 'src')
+    }
+  },
+  // 代理配置：将前端请求转发到Flask后端（避免跨域）
+  server: {
+    proxy: {
+      '/api': {  // 前端请求以/api开头的，转发到后端
+        target: 'http://127.0.0.1:5000',  // Flask后端地址+端口
+        changeOrigin: true,  // 开启跨域
+        rewrite: (path) => path  // 不修改请求路径（比如/api/health → 后端/api/health）
+      }
+    }
+  }
+})

@@ -1,16 +1,21 @@
 # backend/app/__init__.py
-"""
-应用主包，聚合所有业务子模块。
-将常用子包导入到命名空间。
-"""
-# 从顶层包导入扩展实例，避免循环导入问题
-from .. import socketio
+from flask_socketio import SocketIO
+import warnings
 
-# 如果需要使用扩展（如数据库、SocketIO），可以在此处声明但不初始化
-# from flask_socketio import SocketIO
-# socketio = SocketIO()
-# from flask_sqlalchemy import SQLAlchemy
-# db = SQLAlchemy()
+# 屏蔽无关警告
+warnings.filterwarnings("ignore", category=FutureWarning)
+warnings.filterwarnings("ignore", category=UserWarning)
 
-# 定义包的公开接口，明确哪些模块可以被外部导入
-__all__ = ['api', 'core', 'services', 'socketio']
+# 直接在app模块内定义socketio实例（唯一实例，无循环）
+socketio = SocketIO(
+    cors_allowed_origins="*",        # 允许所有跨域
+    async_mode="threading",          # 稳定优先
+    max_http_buffer_size=10 * 1024 * 1024,  # 10MB缓冲区
+    ping_timeout=30,
+    ping_interval=10,
+    allow_upgrades=True,
+    manage_session=False            # 禁用会话管理，解决AttributeError
+)
+
+# 仅暴露socketio实例，不做任何反向导入
+__all__ = ['socketio']
