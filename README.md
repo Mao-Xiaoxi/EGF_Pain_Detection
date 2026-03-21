@@ -176,3 +176,8 @@ frontend/
 - **.pre-commit-config.yaml**: 配置 Git 提交前自动运行代码格式化（Black、Prettier）、Lint 检查等，保证代码质量。
 - **pyproject.toml**: Python 项目配置文件，用于 Black、isort、mypy 等工具的统一配置。
 
+
+## 基础文件组件学习说明
+
+- __init__.py 文件：python包的入口，让目录成为一个可以导入的入口，对外暴露一个统一的接口，执行包的初始化。
+

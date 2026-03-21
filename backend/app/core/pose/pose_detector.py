@@ -22,8 +22,10 @@ class PoseDetector:
         :return:
             检测结果:keypoijnts, confidence
         """
-        results=self.model(image)
-        return results[0]
+        device = 'cuda' if self.model.device.type == 'cuda' else 'cpu'
+        self.model.to(device)
+        results = self.model(image)
+        return results[0] 
 
     def predict(self, image):
         """
