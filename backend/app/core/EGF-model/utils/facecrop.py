@@ -1,114 +1,211 @@
 import os
 import cv2
 import torch
-import subprocess
 import glob
 import tempfile
-import shutil
-import numpy as np
 from torchvision import transforms
 from PIL import Image
-import re
+import numpy as np
+from insightface.app import FaceAnalysis
+
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-def extract_faces_with_openface(video_path, output_dir):
+def align_face_by_kps(img, kps, target_size=(224, 224)):
     """
-    使用OpenFace从视频中提取对齐的人脸图片
+    基于5个关键点对齐人脸
+
+    参数:
+        img: 原始图像（BGR格式）
+        kps: 5个关键点坐标 (5, 2)
+        target_size: 目标尺寸 (height, width)
+
+    返回:
+        对齐后的人脸图像（BGR格式）
+    """
+    # 标准人脸模板（基于112x112图像）
+    template_kps = np.array([
+        [38.2946, 51.6963],  # 左眼
+        [73.5318, 51.5014],  # 右眼
+        [56.0252, 71.7366],  # 鼻子
+        [41.5493, 92.3655],  # 左嘴角
+        [70.7299, 92.2041]  # 右嘴角
+    ], dtype=np.float32)
+
+    # 缩放到目标尺寸
+    scale_h = target_size[0] / 112.0
+    scale_w = target_size[1] / 112.0
+    template_kps[:, 0] *= scale_w
+    template_kps[:, 1] *= scale_h
+
+    try:
+        # 计算仿射变换矩阵
+        transform_matrix = cv2.estimateAffinePartial2D(
+            kps.astype(np.float32),
+            template_kps
+        )[0]
+
+        # 应用仿射变换
+        aligned_face = cv2.warpAffine(
+            img,
+            transform_matrix,
+            target_size,
+            flags=cv2.INTER_LINEAR,
+            borderMode=cv2.BORDER_CONSTANT,
+            borderValue=(0, 0, 0)
+        )
+
+        return aligned_face
+    except Exception as e:
+        print(f"对齐失败: {e}")
+        return None
+
+
+def extract_faces(video_path, output_dir, start_time=2.0, end_time=5.0):
+    """
+    从视频中提取指定时间的人脸图片
 
     参数:
         video_path: 视频文件路径
         output_dir: 输出目录
+        start_time: 开始时间（秒）
+        end_time: 结束时间（秒）
 
     返回:
         aligned_faces_dir: 对齐人脸图片目录，如果失败则返回None
     """
-    try:
-        # OpenFace路径（根据您的实际路径修改）
-        openface_path = os.path.join(BASE_DIR,"../OpenFace_2.2.0_win_x64/FeatureExtraction.exe")
+    # 创建输出目录
+    aligned_faces_dir = os.path.join(output_dir, "aligned_faces")
+    temp_dir = os.path.join(output_dir, "temp")
+    os.makedirs(aligned_faces_dir, exist_ok=True)
+    os.makedirs(temp_dir, exist_ok=True)
 
-        # 创建OpenFace输出目录
-        openface_out_dir = os.path.join(output_dir, "openface_output")
-        os.makedirs(openface_out_dir, exist_ok=True)
+    cap = cv2.VideoCapture(video_path)
 
-        # 构建OpenFace命令 - 提取对齐的人脸图片
-        cmd = [
-            openface_path,
-            '-f', video_path,
-            '-out_dir', openface_out_dir,
-            '-simalign',  # 提取对齐的人脸
-            '-simsize', '224',  # 设置对齐人脸大小为224x224
-            '-format_aligned', 'jpg',  # 输出格式为jpg
-            '-nobadaligned',  # 不输出检测失败的帧
-        ]
-
-        print(f"执行OpenFace命令: {' '.join(cmd)}")
-
-        # 执行命令
-        result = subprocess.run(cmd, capture_output=True, text=True)
-
-        if result.returncode != 0:
-            print(f"OpenFace处理失败: {result.stderr}")
-            return None
-
-        # 获取视频文件名（不含扩展名）
-        video_basename = os.path.splitext(os.path.basename(video_path))[0]
-
-        # 查找对齐的人脸图片目录（格式：视频名_aligned）
-        aligned_dir = os.path.join(openface_out_dir, f"{video_basename}_aligned")
-
-        if os.path.exists(aligned_dir):
-            print(f"找到对齐人脸目录: {aligned_dir}")
-            return aligned_dir
-        else:
-            # 如果找不到特定格式的目录，尝试查找所有可能的对齐目录
-            possible_aligned_dirs = glob.glob(os.path.join(openface_out_dir, "*_aligned"))
-            if possible_aligned_dirs:
-                print(f"找到对齐人脸目录: {possible_aligned_dirs[0]}")
-                return possible_aligned_dirs[0]
-
-            # 有时候OpenFace会在输出目录直接存放对齐图片
-            aligned_files = glob.glob(os.path.join(openface_out_dir, "*.jpg"))
-            if aligned_files:
-                print(f"在输出目录找到对齐图片")
-                return openface_out_dir
-            else:
-                print(f"未找到对齐的人脸图片")
-                return None
-
-    except Exception as e:
-        print(f"OpenFace处理出错: {str(e)}")
+    if not cap.isOpened():
+        print("无法打开视频文件")
         return None
 
+    # 获取视频信息
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
-def extract_frame_number(filename):
+    # 计算起始和结束帧
+    start_frame = int(fps * start_time)
+    end_frame = int(fps * end_time)
+
+    print(f"视频信息: FPS={fps:.2f}, 分辨率={width}x{height}")
+    print(f"提取帧范围: {start_frame} - {end_frame}")
+
+    # 定位到起始帧
+    cap.set(cv2.CAP_PROP_POS_FRAMES, start_frame)
+
+    frame_idx = 0
+    saved_frames = 0
+
+    # 提取帧到临时目录
+    while True:
+        ret, frame = cap.read()
+        current_frame = start_frame + frame_idx
+
+        if not ret or current_frame >= end_frame:
+            break
+
+        # 保存原始帧（BGR格式）
+        filename = f"frame_{current_frame:06d}.jpg"
+        filepath = os.path.join(temp_dir, filename)
+        cv2.imwrite(filepath, frame)
+        saved_frames += 1
+        frame_idx += 1
+
+    cap.release()
+    print(f"已保存 {saved_frames} 帧到临时目录")
+
+    # 初始化FaceAnalysis应用
+    print("初始化InsightFace...")
+    app = FaceAnalysis(providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+    app.prepare(ctx_id=0, det_size=(640, 640))
+
+    # 处理人脸检测和对齐
+    success_count = 0
+    fail_count = 0
+    multi_face_count = 0
+
+    # 获取所有图片文件并排序
+    image_files = sorted([f for f in os.listdir(temp_dir) if f.endswith(('.jpg', '.png', '.jpeg'))])
+
+    print(f"开始处理 {len(image_files)} 张图片...")
+
+    for file in image_files:
+        file_path = os.path.join(temp_dir, file)
+        img = cv2.imread(file_path)
+
+        if img is None:
+            print(f"无法读取图片: {file}")
+            fail_count += 1
+            continue
+
+        # 转换为RGB供InsightFace使用
+        img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+
+        # 检测人脸
+        faces = app.get(img_rgb)
+
+        if len(faces) == 0:
+            print(f"{file}: 未检测到人脸")
+            fail_count += 1
+            continue
+        elif len(faces) > 1:
+            print(f"ℹ{file}: 检测到 {len(faces)} 张人脸，使用第一张")
+            multi_face_count += 1
+
+        # 使用第一张人脸
+        face = faces[0]
+
+        bbox = face.bbox.astype(int)  # 边界框坐标
+        kps = face.kps  # 关键点坐标 (5, 2)
+
+        # 传入BGR格式的图像进行对齐
+        aligned_face = align_face_by_kps(img, kps, target_size=(224, 224))
+
+        if aligned_face is None:
+            print(f"{file}: 人脸对齐失败")
+            fail_count += 1
+            continue
+
+        output_filename = f"aligned_{file}"
+        output_filepath = os.path.join(aligned_faces_dir, output_filename)
+
+        cv2.imwrite(output_filepath, aligned_face)
+        success_count += 1
+
+        if success_count % 10 == 0:
+            print(f"已成功处理 {success_count} 张人脸")
+
+    # print(f"\n处理完成!")
+    # print(f"  - 总帧数: {saved_frames}")
+    # print(f"  - 成功提取对齐人脸: {success_count}")
+    # print(f"  - 检测失败: {fail_count}")
+    # print(f"  - 多张人脸帧: {multi_face_count}")
+    # print(f"  - 保存位置: {aligned_faces_dir}")
+
+    if success_count == 0:
+        print("警告：没有成功提取任何人脸！")
+        return None
+
+    return aligned_faces_dir
+
+
+def extract_face_tensors(video_path, target_size=(224, 224), start_time=2.0, end_time=5.0):
     """
-    从OpenFace输出的文件名中提取帧号
-
-    支持格式:
-    - frame_det_00_000001.jpg
-    - frame_000001.jpg
-    - 000001.jpg
-    """
-    # 尝试匹配 frame_det_00_000001.jpg 格式
-    match = re.search(r'(\d+)\.jpg$', filename)
-    if match:
-        return int(match.group(1))
-
-    # 如果匹配失败，返回0
-    return 0
-
-
-def extract_face_tensors_with_openface(video_path, target_size=(224, 224), start_time=2.0, end_time=5.0):
-    """
-    使用OpenFace从视频中提取指定时间范围内的人脸图片并转换为张量
+    从视频中提取指定时间范围内的人脸图片并转换为张量
 
     参数:
         video_path: 视频文件路径
         target_size: 目标图像大小 (height, width)
         start_time: 开始时间（秒）
         end_time: 结束时间（秒）
-
     返回:
         tensor: 人脸图像张量, 形状为 (num_frames, 3, height, width)
         如果处理失败则返回None
@@ -117,132 +214,46 @@ def extract_face_tensors_with_openface(video_path, target_size=(224, 224), start
     with tempfile.TemporaryDirectory() as temp_dir:
         print(f"临时目录: {temp_dir}")
 
-        # 1. 使用OpenFace提取对齐的人脸图片
-        print("使用OpenFace提取对齐人脸图片...")
-        aligned_faces_dir = extract_faces_with_openface(video_path, temp_dir)
+        # 提取对齐的指定时间对齐人脸图片（BGR）
+        print("使用提取指定时间图片...")
+        faces_dir = extract_faces(video_path, temp_dir, start_time, end_time)
 
-        if aligned_faces_dir is None:
-            print("OpenFace人脸提取失败")
+        if faces_dir is None:
+            print("图片提取失败")
             return None
 
-        # 2. 获取所有对齐的人脸图片
-        face_files = sorted(glob.glob(os.path.join(aligned_faces_dir, "*.jpg")))
+        # 获取所有对齐的人脸图片
+        face_files = sorted(glob.glob(os.path.join(faces_dir, "*.jpg")))
 
-        # 如果没有找到jpg，尝试png
-        if len(face_files) == 0:
-            face_files = sorted(glob.glob(os.path.join(aligned_faces_dir, "*.png")))
+        print(f"提取到 {len(face_files)} 张人脸图片")
 
-        if len(face_files) == 0:
-            print(f"在目录 {aligned_faces_dir} 中未找到对齐的人脸图片")
-            return None
 
-        print(f"OpenFace提取到 {len(face_files)} 张人脸图片")
-        print(f"第一张图片: {os.path.basename(face_files[0])}")
-        print(f"最后一张图片: {os.path.basename(face_files[-1])}")
-
-        # 3. 获取视频信息以确定时间范围对应的帧
-        cap = cv2.VideoCapture(video_path)
-        if cap.isOpened():
-            fps = cap.get(cv2.CAP_PROP_FPS)
-            total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-            cap.release()
-
-            start_frame = int(start_time * fps)
-            end_frame = int(end_time * fps)
-
-            print(f"视频FPS: {fps}")
-            print(f"目标时间范围: {start_time}-{end_time}秒, 对应帧范围: {start_frame}-{end_frame}")
-        else:
-            print("无法打开视频获取FPS信息，将使用所有提取的人脸")
-            start_frame = 0
-            end_frame = float('inf')
-
-        # 4. 定义图像预处理
+        # 定义图像预处理
         transform = transforms.Compose([
             transforms.Resize(target_size),
             transforms.ToTensor(),
             transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
         ])
 
-        # 5. 加载人脸图片并转换为张量
+        # 加载人脸图片并转换为张量
         face_tensors = []
-        frame_numbers = []  # 用于记录提取的帧号
 
         for face_file in face_files:
-            # 从文件名提取帧号
-            filename = os.path.basename(face_file)
-            frame_num = extract_frame_number(filename)
+            try:
+                # 加载图片，转换到RGB
+                img = Image.open(face_file).convert('RGB')
+                # 应用预处理
+                img_tensor = transform(img)
+                face_tensors.append(img_tensor)
 
-            # 检查是否在目标时间范围内
-            if start_frame <= frame_num < end_frame:
-                try:
-                    # 加载图片
-                    img = Image.open(face_file).convert('RGB')
+            except Exception as e:
+                print(f"处理图片 {face_file} 时出错: {e}")
 
-                    # 应用预处理
-                    img_tensor = transform(img)
-                    face_tensors.append(img_tensor)
-                    frame_numbers.append(frame_num)
-
-                except Exception as e:
-                    print(f"处理图片 {face_file} 时出错: {e}")
-
-        if len(face_tensors) == 0:
-            print(f"在目标时间范围内（帧 {start_frame}-{end_frame}）未找到人脸图片")
-            print(
-                f"可用的帧号范围: {extract_frame_number(os.path.basename(face_files[0]))} - {extract_frame_number(os.path.basename(face_files[-1]))}")
-            return None
 
         # 堆叠所有张量
         video_tensor = torch.stack(face_tensors)
 
-        print(f"\n成功提取人脸张量:")
-        print(f"  形状: {video_tensor.shape}")
-        print(f"  目标时间范围内的人脸帧数: {len(face_tensors)}")
-        print(f"  提取的帧号: {frame_numbers[0]} - {frame_numbers[-1]}")
-
         return video_tensor
-
-
-def extract_face_tensors_batch(video_paths, output_file=None, target_size=(224, 224), start_time=2.0, end_time=5.0):
-    """
-    批量处理多个视频，提取人脸张量
-
-    参数:
-        video_paths: 视频路径列表
-        output_file: 输出文件路径（可选）
-        target_size: 目标图像大小
-        start_time: 开始时间
-        end_time: 结束时间
-
-    返回:
-        dict: 视频路径到人脸张量的映射
-    """
-    results = {}
-
-    for i, video_path in enumerate(video_paths):
-        print(f"\n{'=' * 50}")
-        print(f"处理视频 {i + 1}/{len(video_paths)}: {video_path}")
-        print(f"{'=' * 50}")
-
-        tensor = extract_face_tensors_with_openface(
-            video_path,
-            target_size=target_size,
-            start_time=start_time,
-            end_time=end_time
-        )
-
-        if tensor is not None:
-            results[video_path] = tensor
-
-            # 如果指定了输出文件，保存张量
-            if output_file:
-                video_name = os.path.splitext(os.path.basename(video_path))[0]
-                save_path = f"{output_file}_{video_name}.pt"
-                torch.save(tensor, save_path)
-                print(f"张量已保存到: {save_path}")
-
-    return results
 
 
 # 使用示例
@@ -251,7 +262,7 @@ if __name__ == "__main__":
     video_file = r"../uploads/1.mp4"
 
     # 提取人脸张量
-    face_tensor = extract_face_tensors_with_openface(
+    face_tensor = extract_face_tensors(
         video_file,
         target_size=(224, 224),
         start_time=2.0,
@@ -273,10 +284,3 @@ if __name__ == "__main__":
         # save_image(face_tensor[0], "face_frame_0.png")
     else:
         print("人脸张量提取失败")
-
-    # 批量处理示例
-    # video_list = [
-    #     r"path/to/video1.mp4",
-    #     r"path/to/video2.mp4",
-    # ]
-    # results = extract_face_tensors_batch(video_list, output_file="batch_result")

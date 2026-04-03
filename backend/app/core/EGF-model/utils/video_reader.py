@@ -1,5 +1,5 @@
 import numpy as np
-from facecrop import extract_face_tensors_with_openface
+from facecrop import extract_face_tensors
 
 
 def read_video(video_path, frames=75, size=224):
@@ -13,7 +13,7 @@ def read_video(video_path, frames=75, size=224):
     end_time = total_seconds
 
     # 调用 facecrop 提取人脸张量
-    face_tensor = extract_face_tensors_with_openface(
+    face_tensor = extract_face_tensors(
         video_path=video_path,
         target_size=(size, size),
         start_time=start_time,

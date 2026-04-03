@@ -23,8 +23,8 @@ class PainPredictor:
         """
         单样本预测，输出一行疼痛等级和各等级预测概率
         """
-        from utils.csv_reader import read_ecg, read_gsr
-        from utils.video_reader import read_video
+        from ..utils.csv_reader import read_ecg, read_gsr
+        from ..utils.video_reader import read_video
 
         if gsr_csv_path is None:
             gsr_csv_path = ecg_csv_path
