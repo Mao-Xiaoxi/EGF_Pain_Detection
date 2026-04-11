@@ -3,7 +3,7 @@ import { createApp } from 'vue'
 import router from '@/router'  // 导入路由
 import { createPinia } from 'pinia'
 import App from './App.vue'    // 导入根组件
-import '@fortawesome/font-awesome-free/css/all.min.css'
+//import '@fortawesome/font-awesome-free/css/all.min.css'
 
 // 创建Vue实例并挂载路由
 const app = createApp(App)

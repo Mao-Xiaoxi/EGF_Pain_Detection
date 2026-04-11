@@ -1,21 +1,36 @@
-# backend/app/__init__.py
+from flask import Flask
+from flask_jwt_extended import JWTManager
+from flask_cors import CORS
 from flask_socketio import SocketIO
-import warnings
+from backend.config.config import Config
 
-# 屏蔽无关警告
-warnings.filterwarnings("ignore", category=FutureWarning)
-warnings.filterwarnings("ignore", category=UserWarning)
+from backend.app.db.base import db
+from .api.auth_routes import auth_bp
 
-# 直接在app模块内定义socketio实例（唯一实例，无循环）
+from app.api.user_api import user_bp
+
+
 socketio = SocketIO(
-    cors_allowed_origins="*",        # 允许所有跨域
-    async_mode="threading",          # 稳定优先
-    max_http_buffer_size=10 * 1024 * 1024,  # 10MB缓冲区
-    ping_timeout=30,
-    ping_interval=10,
-    allow_upgrades=True,
-    manage_session=False            # 禁用会话管理，解决AttributeError
+    cors_allowed_origins="*"
 )
 
-# 仅暴露socketio实例，不做任何反向导入
-__all__ = ['socketio']
+def create_app():
+    app = Flask(__name__)
+    app.config.from_object(Config)
+
+    app.config["JWT_SECRET_KEY"] = "test-secret-key-123456"
+
+    JWTManager(app)
+    CORS(app)
+
+    db.init_app(app)
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(user_bp)
+
+    with app.app_context():
+        db.create_all()
+
+    socketio.init_app(app)
+    from . import socket_events  # 导入 Socket.IO 事件处理模块
+    
+    return app

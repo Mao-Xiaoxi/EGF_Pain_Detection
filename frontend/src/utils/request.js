@@ -13,22 +13,25 @@ const request = axios.create({
 // 请求拦截器（后续可加token鉴权）
 request.interceptors.request.use(
   (config) => {
-    // 示例：登录后添加token到请求头（暂注释，后续可用）
-    // const token = localStorage.getItem('flask_token')
-    // if (token) config.headers.Authorization = `Bearer ${token}`
+    const token = localStorage.getItem('token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
     return config
   },
   (error) => Promise.reject(error)
 )
 
-// 响应拦截器（统一处理Flask返回的JSON格式）
+// 响应拦截器（兼容Flask旧格式和FastAPI新格式）
 request.interceptors.response.use(
   (response) => {
     const res = response.data
-    // 约定：Flask返回code=200为成功，否则抛错
-    if (res.code !== 200) {
-      alert(`接口错误：${res.msg || '请求失败'}`)
-      return Promise.reject(res)
+    if (res && typeof res === 'object' && 'code' in res) {
+      if (res.code !== 200) {
+        alert(`接口错误：${res.msg || '请求失败'}`)
+        return Promise.reject(res)
+      }
+      return res
     }
     return res
   },

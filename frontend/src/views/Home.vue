@@ -1,6 +1,6 @@
 <template>
   <div class="login-container">
-     <img class="logo" src="/public/logo.png" alt="疼痛检测系统logo" />
+     <img class="logo" src="/public/logo.jpg" alt="疼痛检测系统logo" />
     <span class="title">疼痛检测系统</span>
     <div class="btn-group">
       <button class="btn primary" @click="loginAsClient">登录为患者端</button>
@@ -45,41 +45,66 @@ const showToast = (options) => {
 /**
  * 登录为患者端
  */
-const loginAsClient = () => {
-  const mockData = {
-    token: 'client-token-123',
-    role: 'client',
-    patientId: 'patient001'
-  }
-  // 设置用户信息（需确保userStore有setUser方法）
-  userStore.setUser(mockData)
-  
-  // 替换UniApp switchTab为Vue Router跳转
+const loginAsClient = async () => {
+  const username = prompt('请输入患者ID', 'patient001')
+  const password = prompt('请输入密码', '123456')
+
   try {
-    router.push('/dashboard') // 跳转到患者端面板（对应之前的ClientView.vue）
+    const res = await fetch("/api/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password })
+    })
+
+    if (!res.ok) {
+      showToast({ title: "后端服务报错了！" })
+      return
+    }
+
+    const result = await res.json()
+    if (result.code === 100) {
+      localStorage.setItem('token', result.token)
+      localStorage.setItem('role', result.role)
+      
+      userStore.setUser(result)
+      router.push('/dashboard')
+      showToast({ title: "登录成功" })
+    }
   } catch (err) {
-    showToast({ title: '跳转失败', icon: 'none' })
-    console.error('患者端跳转失败:', err)
+    showToast({ title: "后端未启动/报错" })
   }
 }
 
 /**
  * 登录为医护端
  */
-const loginAsServer = () => {
-  const mockData = {
-    token: 'server-token-456',
-    role: 'server',
-    patientId: ''
-  }
-  userStore.setUser(mockData)
-  
-  // 跳转到医护端页面（需自行创建ServerView.vue并配置路由）
+const loginAsServer = async () => {
+  const username = prompt('医护账号','admin')
+  const password = prompt('密码','123456')
+
   try {
-    router.push('/server')
+    const res = await fetch("/api/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password })
+    })
+
+    if (!res.ok) {
+      showToast({ title: "后端服务报错了！" })
+      return
+    }
+
+    const result = await res.json()
+    if (result.code === 200) {
+      localStorage.setItem('token', result.token)
+      localStorage.setItem('role', result.role)
+
+      userStore.setUser(result)
+      router.push('/server')
+      showToast({ title: "登录成功" })
+    }
   } catch (err) {
-    showToast({ title: '跳转失败', icon: 'none' })
-    console.error('医护端跳转失败:', err)
+    showToast({ title: "后端未启动/报错" })
   }
 }
 </script>

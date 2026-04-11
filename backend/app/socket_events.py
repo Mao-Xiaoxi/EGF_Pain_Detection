@@ -18,6 +18,7 @@ def get_pose_service():
         with current_app.app_context():
             try:
                 pose_service = PoseService()
+                print("✅ PoseService实例创建成功")
             except Exception as e:
                 print(f" PoseService初始化失败: {e}")
                 pose_service = None

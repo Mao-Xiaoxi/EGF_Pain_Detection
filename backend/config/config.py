@@ -1,10 +1,17 @@
 import os
+from dotenv import load_dotenv
+
+load_dotenv()
 
 class Config:
-    SECRET_KEY = os.environ.get('SECRET_KEY') or 'hard-to-guess-string'
-
-    # Flask配置
-    DEBUG = True
+    # 安全密钥
+    SECRET_KEY = os.getenv('SECRET_KEY', 'dev-key-for-test-only')
+    
+    # ✅ 已替换为 SQLite（无需数据库服务，直接生成文件）
+    SQLALCHEMY_DATABASE_URI = "sqlite:///app.db"
+    
+    # 关闭追踪修改
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     # YOLO模型路径
     YOLO_MODEL_PATH = os.path.join(os.path.dirname(__file__), '../../models/weights/yolo26s-pose.pt')

@@ -1,4 +1,3 @@
-# run.py
 import logging
 import warnings
 
@@ -6,8 +5,10 @@ import warnings
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
 
-# ========== 关键修正：只导入create_app，不直接导入socketio ==========
-from backend import create_app
+from backend import create_and_init_app
+from backend.app.db.base import db
+from backend import socketio  # 你项目里已经导入了 socketio
+from flask_socketio import SocketIO
 
 # 全局日志配置
 logging.basicConfig(
@@ -16,19 +17,23 @@ logging.basicConfig(
 )
 
 # 创建应用实例
-app = create_app()
+app = create_and_init_app()
 
-# 从app中获取已绑定的socketio实例（避免循环）
-from backend.app import socketio
+@app.shell_context_processor
+def make_shell_context():
+    return {'db': db}
+
+# ===================== 修复代码开始 =====================
+# 给你已有的 socketio 加上跨域 + 关闭 session 冲突
+socketio.cors_allowed_origins = "*"
+socketio.manage_session = False
+# ===================== 修复代码结束 =====================
 
 if __name__ == "__main__":
-    
-    # 启动socketio服务
     socketio.run(
         app,
-        host="0.0.0.0",        # 允许局域网/本机访问
-        port=5000,             # 前端连接端口
-        debug=False,           # 关闭Debug
-        use_reloader=False,    # 禁用自动重载
-        log_output=True        # 显示socketio日志
+        host="0.0.0.0",
+        port=5000,
+        debug=True,
+        allow_unsafe_werkzeug=True  # 必须加，解决 websocket 报错
     )

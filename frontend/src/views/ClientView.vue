@@ -94,48 +94,30 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
-// 引入Pinia用户状态管理（需确保@/stores/user.ts已创建）
 import { useUserStore } from '@/stores/user'
-// 引入Vue Router（修复路由跳转）
 import { useRouter } from 'vue-router'
 import { io } from 'socket.io-client'
 
 // ========== 基础状态定义 ==========
 const userStore = useUserStore()
-const router = useRouter() // 初始化路由实例
-// 疼痛指数（0-10）
+const router = useRouter()
 const painLevel = ref(0)
-// 肌电信号模拟数据（20个随机值）
 const emgData = ref(Array.from({ length: 20 }, () => Math.random() * 100))
-// 心电信号模拟数据（20个随机值）
 const ecgData = ref(Array.from({ length: 20 }, () => Math.random() * 100))
-// 摄像头权限状态
 const hasCameraAuth = ref(false)
-// 摄像头媒体流（用于后续释放）
 let mediaStream = null
-// 数据模拟定时器
 let simulationTimer = null
-// 姿态检测结果（修复：初始化为空对象，避免渲染报错）
 const poseResult = ref({})
-// 视频帧发送定时器
 let frameTimer = null
-// Socket.IO实例（删除冗余的wsSocket变量）
 let socket = null
 
 // ========== 工具函数封装 ==========
-/**
- * 获取原生video DOM元素（适配Vue3异步渲染）
- */
 const getNativeVideoElement = async () => {
   await nextTick()
   const el = document.getElementById('liveVideo')
   return el instanceof HTMLVideoElement ? el : null
 }
 
-/**
- * 自定义Toast提示（替代UniApp的uni.showToast）
- * @param {Object} options - 配置项 { title: 提示文本, duration: 显示时长(ms) }
- */
 const showToast = (options) => {
   const toast = document.createElement('div')
   toast.style.cssText = `
@@ -153,14 +135,11 @@ const showToast = (options) => {
   `
   toast.textContent = options.title || '提示'
   document.body.appendChild(toast)
-  setTimeout(() => document.body.removeChild(toast), options.duration || 2000)
+  setTimeout(() => {
+    if (document.body.contains(toast)) document.body.removeChild(toast)
+  }, options.duration || 2000)
 }
 
-/**
- * 自定义Modal弹窗（替代UniApp的uni.showModal）
- * @param {Object} options - 配置项 { title: 标题, content: 内容 }
- * @returns {Promise<{ confirm: boolean, cancel: boolean }>}
- */
 const showModal = (options) => {
   return new Promise((resolve) => {
     const result = confirm(`${options.title}\n${options.content}`)
@@ -168,92 +147,71 @@ const showModal = (options) => {
   })
 }
 
-/**
- * 路由跳转（修复：使用Vue Router跳转，而非window.location）
- * @param {Object} options - 配置项 { url: 跳转地址 }
- */
 const redirectTo = (options) => {
   const targetUrl = options.url.replace('/pages', '')
-  router.push(targetUrl) // 使用Vue Router跳转，避免页面刷新
+  router.push(targetUrl)
 }
-
 // ========== Socket.IO连接逻辑 ==========
-/**
- * 连接Socket.IO（修复：统一使用这个函数，删除冗余的connectWebSocket）
- */
 const connectSocketIO = () => {
-  // 如果已有连接，先断开
   if (socket) {
-    socket.disconnect()
+    try { socket.disconnect() } catch (e) {}
+    socket = null
   }
 
-  // 后端地址（根据你的实际地址修改，例如 'http://192.168.1.104:5000'）
   const backendUrl = 'http://localhost:5000'
+
   socket = io(backendUrl, {
-    transports: ['websocket'],        // 强制使用 WebSocket 传输（性能更好）
-    reconnection: true,               // 自动重连
-    reconnectionAttempts: 5,          // 重连尝试次数
-    reconnectionDelay: 2000           // 重连间隔
-  })
+  transports: ['websocket'],  // 只走 websocket 最稳定
+  reconnection: true,
+  reconnectionAttempts: 5,
+  reconnectionDelay: 500,
+  forceNew: true,
+  cors: { origin: "*" }       // 允许跨域
+})
 
   socket.on('connect', () => {
     console.log('✅ Socket.IO 已连接', socket.id)
     showToast({ title: '已连接到姿态检测服务' })
-    // 连接成功后开始发送视频帧
     startSendingFrames()
   })
 
-  // 接收后端返回的消息（对应后端的 emit('message', data)）
+  socket.on('connected', (data) => {
+    console.log('📶 服务器握手信息：', data)
+  })
+
   socket.on('message', (data) => {
     console.log('📥 收到姿态检测结果:', data)
     poseResult.value = data
-
-    // 如果有疼痛评分，更新疼痛指数
     if (data.data?.pain_score !== undefined) {
       painLevel.value = data.data.pain_score
     }
   })
 
   socket.on('disconnect', (reason) => {
-    console.log('🔌 Socket.IO 断开连接，原因:', reason)
+    console.log('🔌 断开：', reason)
     stopSendingFrames()
-    if (reason !== 'io client disconnect') {
-      // 非主动断开，自动重连（已配置 reconnection）
-      console.log('🔄 等待自动重连...')
-    }
   })
 
   socket.on('connect_error', (error) => {
-    console.error('❌ Socket.IO 连接错误:', error)
-    showToast({ title: '无法连接到姿态检测服务' })
+    console.error('❌ 连接错误：', error)
+    showToast({ title: '连接失败，请重启后端' })
   })
 }
 
-/**
- * 断开 Socket.IO 连接（修复：统一清理Socket.IO）
- */
 const disconnectSocketIO = () => {
   if (socket) {
     socket.disconnect()
     socket = null
-    console.log('🔌 Socket.IO 已手动断开')
   }
 }
 
-/**
- * 开始发送视频帧
- */
 const startSendingFrames = () => {
   if (frameTimer) return
-  // 每 200ms 发送一帧（5fps，降低带宽和计算压力）
   frameTimer = setInterval(() => {
     captureAndSendFrame()
   }, 200)
 }
 
-/**
- * 停止发送视频帧
- */
 const stopSendingFrames = () => {
   if (frameTimer) {
     clearInterval(frameTimer)
@@ -262,15 +220,11 @@ const stopSendingFrames = () => {
 }
 
 const captureAndSendFrame = async () => {
-  // 确保 Socket 已连接且处于活动状态
   if (!socket || !socket.connected) return
-
   const videoEl = await getNativeVideoElement()
-  // 视频至少要有一帧数据（readyState >= 2）
   if (!videoEl || videoEl.readyState < 2) return
 
   try {
-    // 限制帧尺寸，避免过大导致传输卡顿
     const targetWidth = 640
     const targetHeight = 480
     const canvas = document.createElement('canvas')
@@ -278,97 +232,68 @@ const captureAndSendFrame = async () => {
     canvas.height = targetHeight
     const ctx = canvas.getContext('2d')
     ctx.drawImage(videoEl, 0, 0, targetWidth, targetHeight)
-
-    // 修复：将Canvas转为Base64字符串（替代Blob，避免二进制协议解析错误）
-    const base64Data = canvas.toDataURL('image/jpeg', 0.8)
-    if (socket.connected) {
-      socket.emit('frame_data', base64Data) // 改用frame_data事件名，避免和默认message冲突
-      console.log('📤 发送视频帧（Base64）:', base64Data.length, '字符')
-    }
+    const base64Data = canvas.toDataURL('image/jpeg', 0.7)
+    socket.emit('frame_data', base64Data)
   } catch (error) {
     console.error('捕获视频帧失败:', error)
   }
 }
 
 // ========== 摄像头相关逻辑 ==========
-/**
- * 自动检查并请求摄像头权限
- */
 const checkCameraAuth = async () => {
-  // 检测浏览器兼容性
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    showToast({ title: '浏览器不支持：无法访问摄像头，请升级Chrome/Edge后重试', duration: 3000 })
+    showToast({ title: '浏览器不支持摄像头', duration: 3000 })
     hasCameraAuth.value = false
     return
   }
 
   try {
-    // 请求前置摄像头流（关闭音频）
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: 640, height: 480 },
       audio: false
     })
     mediaStream = stream
-
-    // 获取video元素并绑定流
     const videoEl = await getNativeVideoElement()
     if (!videoEl) {
-      console.error('❌ 无法获取原生video元素')
+      console.error('❌ 无法获取 video 元素')
       hasCameraAuth.value = false
       return
     }
 
     videoEl.srcObject = stream
-    // 尝试自动播放（处理浏览器自动播放策略）
     try {
       await videoEl.play()
-      console.log('✅ 摄像头画面自动播放成功')
+      console.log('✅ 摄像头自动播放成功')
       hasCameraAuth.value = true
-      // 修复：调用正确的Socket.IO连接函数（原调用的connectWebSocket不存在）
       connectSocketIO()
     } catch (playErr) {
-      console.warn('⚠️ 自动播放失败，需用户交互触发', playErr)
-      showToast({ title: '请点击视频画面开始播放' })
+      console.warn('⚠️ 需点击播放')
+      showToast({ title: '请点击视频画面开始' })
       hasCameraAuth.value = true
-      // 绑定一次性点击播放事件
-      videoEl.addEventListener('click', () => {
-        videoEl.play().catch(e => console.warn('手动播放失败:', e))
-        // 修复：调用正确的Socket.IO连接函数
+      videoEl.addEventListener('click', async () => {
+        await videoEl.play()
         connectSocketIO()
       }, { once: true })
     }
   } catch (err) {
     hasCameraAuth.value = false
-    // 分类处理错误
     if (err.name === 'NotAllowedError') {
       showToast({ title: '请授权摄像头权限' })
     } else if (err.name === 'NotFoundError') {
-      showToast({ title: '未检测到摄像头设备' })
+      showToast({ title: '未检测到摄像头' })
     } else {
-      console.error('❌ 摄像头请求失败：', err)
+      console.error('❌ 摄像头失败:', err)
       showToast({ title: '摄像头初始化失败' })
     }
   }
 }
 
-/**
- * 手动请求摄像头权限（按钮触发）
- */
 const requestCameraAuth = async () => {
-  // 显示加载提示
   const loading = document.createElement('div')
   loading.style.cssText = `
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0,0,0,0.5);
-    color: #fff;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    font-size: 16px;
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.5); color: #fff;
+    display: flex; justify-content: center; align-items: center;
     z-index: 9998;
   `
   loading.textContent = '请求摄像头权限...'
@@ -380,67 +305,49 @@ const requestCameraAuth = async () => {
       audio: false
     })
     mediaStream = stream
-
     const videoEl = await getNativeVideoElement()
     if (!videoEl) {
-      console.error('❌ 无法获取原生video元素')
       showToast({ title: '视频元素加载失败' })
       hasCameraAuth.value = false
       return
     }
-
     videoEl.srcObject = stream
     await videoEl.play()
     hasCameraAuth.value = true
     showToast({ title: '摄像头授权成功' })
-    // 修复：调用正确的Socket.IO连接函数
     connectSocketIO()
   } catch (err) {
     hasCameraAuth.value = false
     if (err.name === 'NotAllowedError') {
-      alert('权限被拒绝\n请点击浏览器地址栏左侧的「锁」图标 → 开启摄像头权限后重试')
+      alert('请开启浏览器摄像头权限')
     } else if (err.name === 'NotFoundError') {
       showToast({ title: '未检测到摄像头设备' })
     } else {
-      console.error('❌ 手动请求摄像头失败：', err)
+      console.error('❌ 授权失败:', err)
       showToast({ title: '摄像头授权失败' })
     }
   } finally {
-    // 移除加载提示
     document.body.removeChild(loading)
   }
 }
 
 // ========== 数据模拟逻辑 ==========
-/**
- * 启动疼痛指数和波形数据模拟
- */
 const startDataSimulation = () => {
   simulationTimer = setInterval(() => {
-    // 有后端疼痛评分时，不再模拟疼痛指数（避免覆盖）
     if (!poseResult.value?.data?.pain_score) {
       painLevel.value = Math.max(0, Math.min(10, painLevel.value + (Math.random() - 0.5) * 0.8))
     }
-    // 肌电信号波动
     emgData.value = emgData.value.map(v => Math.max(0, Math.min(100, v + (Math.random() - 0.5) * 10)))
-    // 心电信号波动
     ecgData.value = ecgData.value.map(v => Math.max(0, Math.min(100, v + (Math.random() - 0.5) * 10)))
   }, 1000)
 }
 
-/**
- * 获取疼痛等级文字描述
- * @returns {string} 轻度/中度/重度
- */
 const getPainLevelText = () => {
   if (painLevel.value < 3) return '轻度'
   if (painLevel.value < 7) return '中度'
   return '重度'
 }
 
-/**
- * 手动刷新波形数据
- */
 const refreshData = () => {
   emgData.value = Array.from({ length: 20 }, () => Math.random() * 100)
   ecgData.value = Array.from({ length: 20 }, () => Math.random() * 100)
@@ -449,62 +356,42 @@ const refreshData = () => {
 
 // ========== 登录/退出逻辑 ==========
 const logout = async () => {
-  const res = await showModal({
-    title: '确认退出',
-    content: '退出后将断开监测连接'
-  })
+  const res = await showModal({ title: '确认退出', content: '退出后将断开监测连接' })
   if (res.confirm) {
-    // 修复：清理所有资源（调用正确的断开函数）
     stopSendingFrames()
     disconnectSocketIO()
-    // 释放摄像头资源
     if (mediaStream) mediaStream.getTracks().forEach(track => track.stop())
-    // 清空用户状态
     if (userStore.logout) userStore.logout()
-    // 跳转到登录页
     redirectTo({ url: '/' })
   }
 }
 
-/**
- * 显示患者ID提示
- */
 const showUserInfo = () => {
   showToast({ title: `患者ID：${userStore.patientId || '未登录'}` })
 }
 
 // ========== 生命周期钩子 ==========
-/**
- * 页面挂载时初始化
- */
 onMounted(async () => {
-  // 登录校验：未登录则跳转到登录页
-  if (!userStore.patientId) {
-    showToast({ title: '请先登录' })
-    redirectTo({ url: '/' }) // 修复：跳转到首页，避免不存在的/index/index路径
+  const token = localStorage.getItem('token')
+
+  if (token!='哈吉米南北绿豆') {
+    showToast({ title: '哈吉米先登录喵' })
+    redirectTo({ url: '/' })
     return
   }
-  
-  // 延迟执行，确保DOM完全渲染
+
   await nextTick()
   setTimeout(() => {
     checkCameraAuth()
   }, 100)
-  
-  // 启动数据模拟
+
   startDataSimulation()
 })
 
-/**
- * 页面卸载时释放资源
- */
 onBeforeUnmount(() => {
-  // 清除定时器
   clearInterval(simulationTimer)
-  // 修复：清理所有资源（调用正确的断开函数）
   stopSendingFrames()
   disconnectSocketIO()
-  // 释放摄像头流
   if (mediaStream) {
     mediaStream.getTracks().forEach(track => track.stop())
     mediaStream = null
