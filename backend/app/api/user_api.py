@@ -4,6 +4,8 @@ from app.services.user_service import UserService
 from app.utils.auth import get_current_user
 from app.db.base import db
 
+
+"""测试代码，已弃用"""
 user_bp = Blueprint('user', __name__, url_prefix='/api/users')
 
 # 登录接口

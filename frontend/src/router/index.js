@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 // 页面
-import Login from '@/views/Login.vue' // 登录页（新增）
+import Login from '@/views/LoginView.vue'
 import Home from '@/views/Home.vue'
 import ClientView from '@/views/ClientView.vue'
 import ServerView from '@/views/ServerView.vue'
@@ -10,7 +10,13 @@ const routes = [
   {
     path: '/',
     name: 'Home',
-    component: Home
+    component: Home,
+    redirect: '/login' 
+  },
+  {
+    path:'/login',
+    name:'Login',
+    component:Login
   },
   {
     path: '/dashboard',
@@ -18,7 +24,6 @@ const routes = [
     component: ClientView,
     meta: { requiresAuth: true }
   },
-  // 医护端（需要登录）
   {
     path: '/server',
     name: 'ServerView',

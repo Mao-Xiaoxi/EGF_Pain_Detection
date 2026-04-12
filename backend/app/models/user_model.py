@@ -25,7 +25,7 @@ with app.app_context():
     hashed_pw = generate_password_hash(password)
     
     # 全新10个中文名字，不会重复
-    names = ["小明", "小红", "小刚", "小丽", "小华", "小杰", "小敏", "小勇", "小琪", "小博"]
+    names = ["admin"]
     
     for name in names:
         u = User(username=name, password_hash=hashed_pw)
@@ -33,8 +33,6 @@ with app.app_context():
     
     db.session.commit()
     
-    # 显示所有用户
-    print("\n✅ 10个用户插入成功！")
     for user in User.query.all():
         print(f"ID:{user.id} | 用户名:{user.username}")
 

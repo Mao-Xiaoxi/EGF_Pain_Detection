@@ -23,11 +23,9 @@ app = create_and_init_app()
 def make_shell_context():
     return {'db': db}
 
-# ===================== 修复代码开始 =====================
 # 给你已有的 socketio 加上跨域 + 关闭 session 冲突
 socketio.cors_allowed_origins = "*"
 socketio.manage_session = False
-# ===================== 修复代码结束 =====================
 
 if __name__ == "__main__":
     socketio.run(

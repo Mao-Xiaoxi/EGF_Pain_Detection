@@ -3,6 +3,8 @@ from backend.app.utils.auth import verify_password, hash_password, create_access
 from backend.app.db.base import db
 
 
+
+"""测试代码，已弃用"""
 class UserService:
     @staticmethod
     def login(username, password):

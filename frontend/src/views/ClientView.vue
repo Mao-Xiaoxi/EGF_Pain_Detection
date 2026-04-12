@@ -374,7 +374,7 @@ const showUserInfo = () => {
 onMounted(async () => {
   const token = localStorage.getItem('token')
 
-  if (token!='哈吉米南北绿豆') {
+  if (token===null) {
     showToast({ title: '哈吉米先登录喵' })
     redirectTo({ url: '/' })
     return
