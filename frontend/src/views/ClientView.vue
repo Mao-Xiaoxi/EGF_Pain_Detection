@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="client-dashboard">
     <!-- 顶部导航 -->
     <div class="navbar">
@@ -158,7 +158,7 @@ const connectSocketIO = () => {
     socket = null
   }
 
-  const backendUrl = 'http://localhost:5000'
+  const backendUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
 
   socket = io(backendUrl, {
   transports: ['websocket'],  // 只走 websocket 最稳定

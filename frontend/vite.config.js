@@ -13,15 +13,15 @@ export default defineConfig({
   },
   // 代理配置：将前端请求转发到Flask后端（避免跨域）
   server: {
-    host:'127.0.0.1',
+    host:'0.0.0.0',
     proxy: {
       '/api': {  // 前端请求以/api开头的，转发到后端
-        target: 'http://127.0.0.1:5000',  // Flask后端地址+端口
+        target: 'http://backend:5000',  // 容器内使用服务名
         changeOrigin: true,  // 开启跨域
-        rewrite: (path) => path  // 不修改请求路径（比如/api/health → 后端/api/health）
+        rewrite: (path) => path  // 不修改请求路径
       },
       '/socket.io': {
-        target: 'http://127.0.0.1:5000',
+        target: 'http://backend:5000',
         changeOrigin: true,
         ws: true
       }

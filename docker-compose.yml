@@ -1,0 +1,63 @@
+services:
+  # 后端Flask服务
+  backend:
+    build:
+      context: ./backend
+    container_name: egf-backend-dev
+    ports:
+      - "5000:5000"
+    volumes:
+      # 挂载后端代码实现热重载
+      - ./backend:/app
+      # 挂载EGF-model的pt文件（用于疼痛预测模型）
+      - ./backend/app/core/EGF-model/pt:/app/app/core/EGF-model/pt
+      # 挂载YOLO模型文件（用于姿态检测）
+      - ./backend/app/core/pose/weights:/app/app/core/pose/weights
+    environment:
+      - FLASK_ENV=development
+      - FLASK_DEBUG=1
+      - PYTHONPATH=/app
+    networks:
+      - egf-network
+    restart: unless-stopped
+    # 开发环境使用标准输出便于调试
+    tty: true
+    stdin_open: true
+    # 健康检查
+#    healthcheck:
+#      test: ["CMD", "curl", "-f", "http://localhost:5000/api/auth/login"]
+#      interval: 30s
+#      timeout: 10s
+#      retries: 3
+#      start_period: 40s
+
+  # 前端Vue服务
+  frontend:
+    build:
+      context: ./frontend
+    container_name: egf-frontend-dev
+    ports:
+      - "5173:5173"
+    volumes:
+      # 挂载前端代码实现热重载
+      - ./frontend:/app
+      # 避免覆盖node_modules
+      - /app/node_modules
+    environment:
+      - VITE_API_BASE_URL=http://backend:5000/api
+      - CHOKIDAR_USEPOLLING=true  # 文件监控支持
+    networks:
+      - egf-network
+    depends_on:
+      backend:
+        condition: service_started
+    restart: unless-stopped
+    # 开发环境交互模式
+    tty: true
+    stdin_open: true
+
+# 自定义网络
+networks:
+  egf-network:
+    driver: bridge
+    name: egf-dev-network

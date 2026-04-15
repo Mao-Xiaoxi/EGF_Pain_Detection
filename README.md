@@ -9,16 +9,31 @@
 
 
 ## 技术栈
-
 - 前端：Vue3
+- 后端：Flask、pytorch
+- 项目管理：Git、Docker Compose
 
-- 后端：Python Flask
+## 快速开始
 
-- 深度学习：
-  - YOLO
+### 1. 环境准备
+确保系统已安装：
+- Docker Desktop (Windows/Mac) 或 Docker Engine (Linux)
+- Docker Compose
 
-- 项目管理：GitHub
+### 2. 启动开发环境
+```bash
+# 复制环境配置文件（暂时先不用）
+cp .env.example .env
 
+# 启动所有服务（后台运行）
+docker-compose up -d
+# 或者前台运行（查看实时日志）
+docker-compose up
+```
+
+### 3. 访问服务
+- **前端**: http://localhost:5173
+- **后端API**: http://localhost:5000
 
 
 ## 项目结构
@@ -108,22 +123,14 @@ ECG_Pain_Detection/
 - __init__.py 文件：python包的入口，让目录成为一个可以导入的入口，对外暴露一个统一的接口，执行包的初始化。
 
 
-## 进度
+## 进度管理
+- [x] 【4.12】用户登录---已实现每次重新登录
+- [ ] 【4.21】用户权限管理（医生、院方）
+- [ ] 【4.21】后端数据库确定
+- [ ] 【4.19】docker开发环境搭建
+- [ ] 【4.21】模型运行测试
 
-* 姿态检测类的实现
-* vue前端界面的初步开发与前后端协同
-
-## 调试
-
-```bash
-# 依赖下载
-pip install -r reuqirement.txt
-
-# 启动前端
-cd frontend
-npm run dev
-
-# 启动后端
-python run.py
-# 访问日志地址
-```
+## 开发指南
+- docker compose开发环境实现热重载
+  - **后端**: 修改 `backend/` 目录下的文件会自动重启Flask服务
+  - **前端**: 修改 `frontend/` 目录下的文件会触发Vite热重载

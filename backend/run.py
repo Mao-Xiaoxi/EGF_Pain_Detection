@@ -3,24 +3,24 @@ import warnings
 import os
 from flask import send_from_directory
 
-# 屏蔽无用警告
+# 屏蔽无关警告
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
 
-# 日志配置
+# 直接从 app 模块导入
+from app import create_app
+from app import socketio
+from app.db.base import db
+
+# 全局日志配置
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s"
+    format='%(asctime)s - %(levelname)s - %(message)s'
 )
 
-# 从核心 app 导入
-from .app import socketio
-from .app import create_app
-from .app import socket_events
-
 # 前端静态资源路径
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FRONTEND_DIST = os.path.join(BASE_DIR, "frontend", "dist")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+FRONTEND_DIST = os.path.join(os.path.dirname(BASE_DIR), "frontend", "dist")
 
 def register_frontend_routes(app):
     app.config["FRONTEND_DIST_PATH"] = FRONTEND_DIST
@@ -49,4 +49,22 @@ def create_and_init_app():
     logging.info("✅ create_and_init_app 应用初始化完成")
     return app
 
-__all__ = ["create_and_init_app", "socketio"]
+# 创建应用实例
+app = create_and_init_app()
+
+@app.shell_context_processor
+def make_shell_context():
+    return {'db': db}
+
+# 给你已有的 socketio 加上跨域 + 关闭 session 冲突
+socketio.cors_allowed_origins = "*"
+socketio.manage_session = False
+
+if __name__ == "__main__":
+    socketio.run(
+        app,
+        host="0.0.0.0",
+        port=5000,
+        debug=True,
+        allow_unsafe_werkzeug=True  # 必须加，解决 websocket 报错
+    )
