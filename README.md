@@ -1,10 +1,9 @@
-# 多模态疼痛识别系统
-
+# EGF System
 
 
 ## 项目简介
 
-这是一个多模态疼痛识别系统，使用Vue3前端和Python Flask后端。
+使用Vue3前端和Flask后端，以深度神经网络为核心，搭建的多模态疼痛识别系统，包括client端和ms端。
 
 
 
@@ -65,7 +64,6 @@ ECG_Pain_Detection/
 │   ├── tests/                       # 前端测试（单元/e2e）
 │   ├── package.json
 │   └── vite.config.js               # Vite 构建配置
-├── models/                         # YOLO 模型文件
 ├── data/                           # 数据集（原始/预处理）
 ├── docs/                           # 项目文档
 ├── scripts/                        # 辅助脚本（训练、预处理等）
@@ -115,19 +113,6 @@ ECG_Pain_Detection/
 - **docker-compose.yml**: 定义多容器应用（前端、后端、数据库），实现一键部署。
 - **.pre-commit-config.yaml**: 配置 Git 提交前自动运行代码格式化（Black、Prettier）、Lint 检查等，保证代码质量。
 - **pyproject.toml**: Python 项目配置文件，用于 Black、isort、mypy 等工具的统一配置。
-
-
-## 基础文件组件学习说明
-
-- __init__.py 文件：python包的入口，让目录成为一个可以导入的入口，对外暴露一个统一的接口，执行包的初始化。
-
-
-## 进度管理
-- [x] 【4.12】用户登录---已实现每次重新登录
-- [ ] 【4.21】用户权限管理（医生、院方）
-- [ ] 【4.21】后端数据库确定
-- [ ] 【4.19】docker开发环境搭建
-- [ ] 【4.21】模型部分运行测试
 
 ## 开发指南
 - docker compose开发环境实现热重载
