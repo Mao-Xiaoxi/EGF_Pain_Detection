@@ -1,5 +1,5 @@
 from datetime import datetime
-from backend.app.db.base import db
+from ..db.base import db
 
 class User(db.Model):
     __tablename__ = 'pm_users'

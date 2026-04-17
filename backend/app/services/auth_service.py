@@ -1,7 +1,7 @@
 # 这是修复后的完整认证服务文件
-from backend.app.models.user_model import User
-from backend.app.db.base import db
-from backend.app.core.security import verify_password
+from ..models.user_model import User
+from ..db.base import db
+from ..core.security import verify_password
 from werkzeug.security import generate_password_hash
 from flask import current_app
 

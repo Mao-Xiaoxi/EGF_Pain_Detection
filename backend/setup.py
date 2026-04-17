@@ -16,7 +16,7 @@ setup(
     
     # 描述
     description="多模态疼痛识别系统",
-    long_description=open("README.md", encoding="utf-8").read(),
+    long_description=open("../README.md", encoding="utf-8").read(),
     long_description_content_type="text/markdown",
     
     # 作者

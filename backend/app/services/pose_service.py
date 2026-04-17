@@ -15,9 +15,8 @@ class PoseService:
                 from ...config.config import Config
                 model_path = Config.YOLO_MODEL_PATH
             except ImportError:
-                # 回退到默认路径
-                model_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 
-                                         'models', 'weights', 'yolo26s-pose.pt')
+                model_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
+                                         'app', 'core', 'pose', 'weights', 'yolo26s-pose.pt')
         
         print(f"🔄 PoseService初始化，模型路径: {model_path}")
         print(f"📁 模型文件存在: {os.path.exists(model_path)}")

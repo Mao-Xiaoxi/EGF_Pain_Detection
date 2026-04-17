@@ -3,7 +3,7 @@ import axios from 'axios'
 
 // 创建Axios实例
 const request = axios.create({
-  baseURL: '/api',  // 配合Vite代理，指向Flask的/api前缀
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',  // 使用环境变量，开发环境指向backend服务
   timeout: 10000,   // 请求超时时间
   headers: {
     'Content-Type': 'application/json'  // 默认JSON格式传参
