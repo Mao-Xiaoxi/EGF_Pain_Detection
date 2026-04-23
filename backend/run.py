@@ -2,6 +2,8 @@ import logging
 import warnings
 import os
 from flask import send_from_directory
+from datetime import timedelta
+
 
 # 屏蔽无关警告
 warnings.filterwarnings("ignore", category=FutureWarning)
@@ -10,7 +12,6 @@ warnings.filterwarnings("ignore", category=UserWarning)
 # 直接从 app 模块导入
 from app import create_app
 from app import socketio
-from app.db.base import db
 
 # 全局日志配置
 logging.basicConfig(
@@ -44,6 +45,25 @@ def register_frontend_routes(app):
 # 最终应用创建
 def create_and_init_app():
     app = create_app()
+
+    #app.config["JWT_SECRET_KEY"] = "test-secret-key-123456"
+    
+    app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET", "test-secret-key-123456") 
+    app.config['JWT_ALGORITHM'] = 'HS256' 
+    app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(minutes=30)  # 访问令牌30分钟过期（短时效=安全）
+    app.config['JWT_REFRESH_TOKEN_EXPIRES'] = timedelta(days=3)     # 刷新令牌7天过期（长时效=免登录）
+    app.config['JWT_TOKEN_LOCATION'] = ['headers']  # 只允许请求头携带Token
+    app.config['JWT_HEADER_NAME'] = 'Authorization'
+    app.config['JWT_HEADER_TYPE'] = 'Bearer'
+    
+    from app.api.auth_routes import TOKEN_BLACKLIST
+    from flask_jwt_extended import JWTManager
+    jwt = JWTManager(app)  # 必须先初始化jwt
+    
+    @jwt.token_in_blocklist_loader
+    def check_if_token_in_blacklist(jwt_header, jwt_payload):
+        return jwt_payload["jti"] in TOKEN_BLACKLIST
+    
     register_frontend_routes(app)
 
     logging.info("✅ create_and_init_app 应用初始化完成")
@@ -52,11 +72,6 @@ def create_and_init_app():
 # 创建应用实例
 app = create_and_init_app()
 
-@app.shell_context_processor
-def make_shell_context():
-    return {'db': db}
-
-# 给你已有的 socketio 加上跨域 + 关闭 session 冲突
 socketio.cors_allowed_origins = "*"
 socketio.manage_session = False
 

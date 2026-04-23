@@ -4,7 +4,6 @@ from flask_cors import CORS
 from flask_socketio import SocketIO
 from config.config import Config
 
-from .db.base import db
 from .api.auth_routes import auth_bp
 
 
@@ -16,16 +15,12 @@ def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
 
-    app.config["JWT_SECRET_KEY"] = "test-secret-key-123456"
+    jwt = JWTManager(app)
 
-    JWTManager(app)
     CORS(app)
 
-    db.init_app(app)
     app.register_blueprint(auth_bp)
 
-    with app.app_context():
-        db.create_all()
 
     socketio.init_app(app)
     from . import socket_events  # 导入 Socket.IO 事件处理模块
