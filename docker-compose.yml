@@ -9,10 +9,6 @@ services:
     volumes:
       # 挂载后端代码实现热重载
       - ./backend:/app
-      # 挂载EGF-model的pt文件（用于疼痛预测模型）
-      - ./backend/app/core/EGF-model/pt:/app/app/core/EGF-model/pt
-      # 挂载YOLO模型文件（用于姿态检测）
-      - ./backend/app/core/pose/weights:/app/app/core/pose/weights
     environment:
       - FLASK_ENV=development
       - FLASK_DEBUG=1
@@ -53,6 +49,27 @@ services:
         condition: service_started
     restart: unless-stopped
     # 开发环境交互模式
+    tty: true
+    stdin_open: true
+
+  # AI服务
+  ai_service:
+    build:
+      context: ./ai_service
+    container_name: egf-ai-service
+    ports:
+      - "5001:5001"
+    volumes:
+      # 挂载ai_service代码实现热重载
+      - ./ai_service:/app
+    environment:
+      - FLASK_ENV=development
+      - FLASK_DEBUG=1
+      - PYTHONPATH=/app
+    networks:
+      - egf-network
+    restart: unless-stopped
+    # 开发环境使用标准输出便于调试
     tty: true
     stdin_open: true
 

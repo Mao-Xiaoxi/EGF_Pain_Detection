@@ -6,8 +6,7 @@ load_dotenv()
 class Config:
     # 安全密钥
     SECRET_KEY = os.getenv('SECRET_KEY', 'dev-key-for-test-only')
-    
-    # ✅ 已替换为 SQLite（无需数据库服务，直接生成文件）
+
     SQLALCHEMY_DATABASE_URI = "sqlite:///app.db"
     
     # 关闭追踪修改
