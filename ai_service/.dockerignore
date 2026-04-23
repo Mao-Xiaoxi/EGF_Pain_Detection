@@ -1,0 +1,61 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Testing
+tests/
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Model files (mounted at runtime)
+*.pth
+*.pt
+*.onnx
+*.pkl
+*.h5
+
+# Data files
+*.csv
+*.json
+*.xlsx
+*.db
+
+# Logs
+*.log
+logs/
+
+# Docker
+Dockerfile
+docker-compose*.yml
+.dockerignore
+
+# Documentation
+*.md
+!requirements.txt
+
+# Misc
+.DS_Store
+Thumbs.db

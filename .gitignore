@@ -21,14 +21,10 @@ frontend/dist/
 frontend/.env.local
 frontend/.env.*.local
 
-# YOLO
-models/weights/*.pt
-*.weights
-*.cfg
-data/
 
-# EMOM
-models/weights/*.pth
+# models
+*.pth
+*.pt
 
 # IDE
 .vscode/
