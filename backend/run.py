@@ -45,8 +45,6 @@ def register_frontend_routes(app):
 # 最终应用创建
 def create_and_init_app():
     app = create_app()
-
-    #app.config["JWT_SECRET_KEY"] = "test-secret-key-123456"
     
     app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET", "test-secret-key-123456") 
     app.config['JWT_ALGORITHM'] = 'HS256' 

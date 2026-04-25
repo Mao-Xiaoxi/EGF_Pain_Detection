@@ -8,7 +8,7 @@ DB_CONFIG = {
     "database": "EGF_system",
     "user": "postgres",
     "password": "030706",
-    "host": "127.0.0.1",
+    "host": "db",
     "port": "5432"
 }
 
