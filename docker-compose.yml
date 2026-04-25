@@ -1,4 +1,24 @@
 services:
+  # 数据库服务
+  db:
+    image: postgres:18.3-alpine
+    container_name: egf-db-dev
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - egf-network
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
   # 后端Flask服务
   backend:
     build:
@@ -72,6 +92,17 @@ services:
     # 开发环境使用标准输出便于调试
     tty: true
     stdin_open: true
+#    healthcheck:
+#      test: ["CMD", "curl", "-f", "http://localhost:5001/ai/health"]
+#      interval: 30s
+#      timeout: 10s
+#      retries: 3
+#      start_period: 40s
+
+# 定义命名卷
+volumes:
+  postgres_data:
+    name: egf-postgres-data-dev
 
 # 自定义网络
 networks:
