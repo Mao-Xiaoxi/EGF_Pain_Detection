@@ -1,4 +1,24 @@
 services:
+  # 数据库服务
+  db:
+    image: postgres:18.3-alpine
+    container_name: egf-db-dev
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    networks:
+      - egf-network
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
   # 后端Flask服务
   backend:
     build:
@@ -10,8 +30,9 @@ services:
       # 挂载后端代码实现热重载
       - ./backend:/app
     environment:
-      - FLASK_ENV=development
-      - FLASK_DEBUG=1
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - FLASK_ENV=${FLASK_ENV}
+      - FLASK_DEBUG=${FLASK_DEBUG}
       - PYTHONPATH=/app
     networks:
       - egf-network
@@ -19,6 +40,11 @@ services:
     # 开发环境使用标准输出便于调试
     tty: true
     stdin_open: true
+    depends_on:
+      db:
+        condition: service_healthy
+      ai_service:
+        condition: service_started
     # 健康检查
 #    healthcheck:
 #      test: ["CMD", "curl", "-f", "http://localhost:5000/api/auth/login"]
@@ -47,6 +73,8 @@ services:
     depends_on:
       backend:
         condition: service_started
+      ai_service:
+        condition: service_started
     restart: unless-stopped
     # 开发环境交互模式
     tty: true
@@ -72,6 +100,17 @@ services:
     # 开发环境使用标准输出便于调试
     tty: true
     stdin_open: true
+#    healthcheck:
+#      test: ["CMD", "curl", "-f", "http://localhost:5001/ai/health"]
+#      interval: 30s
+#      timeout: 10s
+#      retries: 3
+#      start_period: 40s
+
+# 定义命名卷
+volumes:
+  postgres_data:
+    name: egf-postgres-data-dev
 
 # 自定义网络
 networks:
