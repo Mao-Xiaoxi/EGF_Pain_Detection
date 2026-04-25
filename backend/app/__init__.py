@@ -23,6 +23,5 @@ def create_app():
 
 
     socketio.init_app(app)
-    from . import socket_events  # 导入 Socket.IO 事件处理模块
-    
+
     return app
