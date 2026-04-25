@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
-from ..db.pgsql import db
+from ..db.base import db
+from ..models.user_model import User
 from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity,get_jwt,create_refresh_token
 
 #from ..core.security import create_access_token
@@ -14,9 +15,8 @@ def get_user_by_patient_id(patient_id: str):
     根据 patient_id 查询用户
     """
     try:
-        with db:
-            sql = "SELECT * FROM admin.account_number WHERE patient_id @> %s::varchar[];"
-            return db.query_one(sql, ([patient_id],))
+        user = User.query.filter_by(username=patient_id).first()
+        return user
     except Exception as e:
         print(f"查询用户失败: {e}")
         return None
@@ -27,61 +27,50 @@ def register_patient(patient_id: str, password: str, name: str = "未知"):
         return False, "用户名已存在"
 
     try:
-        with db:
-            sql = """
-            INSERT INTO admin.account_number (patient_id, name, patient_key, pain_data, role)
-            VALUES (%s::varchar[], %s::text[], %s::varchar[], %s, %s::varchar[]);
-            """
-            db.execute(sql, (
-                [patient_id],   
-                [name],     
-                [password],      
-                0.0,         
-                ['client']       
-            ))
+        new_user = User(username=patient_id, password_hash=password)
+        db.session.add(new_user)
+        db.session.commit()
         return True, "注册成功"
     except Exception as e:
+        db.session.rollback()
         return False, f"注册失败：{str(e)}"
 
 def delete_patient(patient_id: str):
     """删除用户"""
     try:
-        with db:
-            sql = "DELETE FROM admin.account_number WHERE patient_id @> %s::varchar[];"
-            row_count = db.execute(sql, ([patient_id],))
-        if row_count > 0:
-            return True, "删除用户成功"
-        return False, "用户不存在"
+        user = User.query.filter_by(username=patient_id).first()
+        if not user:
+            return False, "用户不存在"
+        
+        db.session.delete(user)
+        db.session.commit()
+        return True, "删除用户成功"
     except Exception as e:
+        db.session.rollback()
         return False, f"删除失败：{str(e)}"
 
 # ===================== 调试函数：打印数据库所有内容 =====================
 def print_all_database_data():
     """
-    打印 admin.account_number 表的所有数据
-    自动适配数组字段，格式化输出
+    打印用户表的所有数据
     """
     try:
-        with db:
-            # 查询所有数据
-            sql = "SELECT * FROM admin.account_number;"
-            data_list = db.query_all(sql)
-            
-            print("=" * 80)
-            print(f"📊 数据库表 admin.account_number 共查询到 {len(data_list)} 条数据")
-            print("=" * 80)
-            
-            # 遍历打印每一条数据
-            for index, item in enumerate(data_list, 1):
-                print(f"\n【第 {index} 条数据】")
-                print(f"患者ID(patient_id)：{item['patient_id']}")
-                print(f"姓名(name)：{item['name']}")
-                print(f"密钥(patient_key)：{item['patient_key']}")
-                print(f"疼痛值(pain_data)：{item['pain_data']}")
+        users = User.query.all()
+        
+        print("=" * 80)
+        print(f"📊 数据库表 pm_users 共查询到 {len(users)} 条数据")
+        print("=" * 80)
+        
+        # 遍历打印每一条数据
+        for index, user in enumerate(users, 1):
+            print(f"\n【第 {index} 条数据】")
+            print(f"ID：{user.id}")
+            print(f"用户名：{user.username}")
+            print(f"创建时间：{user.created_at}")
                 
-            print("=" * 80)
-            print("✅ 数据打印完成！")
-            
+        print("=" * 80)
+        print("✅ 数据打印完成！")
+        
     except Exception as e:
         print(f"❌ 打印数据失败：{str(e)}")
         
@@ -115,8 +104,9 @@ def login():
     if not user:
         return jsonify(code=402, role='unknow'), 401
 
-    hashed_password = user['patient_key'][0]
-    role = user['role'][0]
+    hashed_password = user.password_hash
+    # 默认角色为client，admin用户需要手动设置
+    role = 'admin' if username == 'admin' else 'client'
     
     if not check_password_hash(hashed_password, password):
         return jsonify(code=401, role='unknow'), 401

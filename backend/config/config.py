@@ -7,7 +7,8 @@ class Config:
     # 安全密钥
     SECRET_KEY = os.getenv('SECRET_KEY', 'dev-key-for-test-only')
 
-    SQLALCHEMY_DATABASE_URI = "sqlite:///app.db"
+    # PostgreSQL 数据库配置
+    SQLALCHEMY_DATABASE_URI = f"postgresql://{os.getenv('POSTGRES_USER', 'postgres')}:{os.getenv('POSTGRES_PASSWORD', '030706')}@{os.getenv('POSTGRES_HOST', 'db')}:{os.getenv('POSTGRES_PORT', '5432')}/{os.getenv('POSTGRES_DB', 'EGF_system')}"
     
     # 关闭追踪修改
     SQLALCHEMY_TRACK_MODIFICATIONS = False

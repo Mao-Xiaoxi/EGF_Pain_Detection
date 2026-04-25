@@ -9,7 +9,8 @@
 
 ## 技术栈
 - 前端：Vue3
-- 后端：Flask、pytorch
+- 后端：Flask、Postgres
+- AI_service：PyTorch、Flask
 - 项目管理：Git、Docker Compose
 
 ## 快速开始
@@ -17,21 +18,28 @@
 ### 1. 环境准备
 确保系统已安装：
 - Docker Desktop (Windows/Mac) 或 Docker Engine (Linux)
-- Docker Compose
 
-### 2. 启动开发环境
+### 2. 配置环境
+1. 复制 `.env.example` 为 `.env` 并根据需要修改
 ```bash
-# 复制环境配置文件（暂时先不用）
+# 复制环境配置文件
 cp .env.example .env
+```
+  - 注意POSTGRES_USER、POSTGRES_PASSWORD、POSTGRES_DB、POSTGRES_PORT要和docker-compose一致！
+2. 在ai_service/app/core/xxx_model/pt中添加模型文件。请向负责人索取pth文件。
+
+### 3. 启动开发环境
+```bash
+# 构建镜像
+docker-compose build
 # 启动所有服务（后台运行）
 docker-compose up -d
 # 或者前台运行（查看实时日志）
 docker-compose up
 ```
 
-### 3. 访问服务
-- **前端**: http://localhost:5173
-- **后端API**: http://localhost:5000
+### 4. 访问服务
+访问http://localhost:5173
 
 
 ## 项目结构
@@ -115,6 +123,16 @@ ECG_Pain_Detection/
 - **pyproject.toml**: Python 项目配置文件，用于 Black、isort、mypy 等工具的统一配置。
 
 ## 开发指南
-- docker compose开发环境实现热重载
+- 启动环境
+  ```bash
+  # 在根目录构建镜像
+  docker-compose build
+  # 镜像构建完成后
+  docker-compose up (-d) # 前台(后台)运行容器
+  # 关闭容器并删除卷
+  docker-compose down -v
+  ```
+- docker compose开发环境已实现热重载
   - **后端**: 修改 `backend/` 目录下的文件会自动重启Flask服务
   - **前端**: 修改 `frontend/` 目录下的文件会触发Vite热重载
+  - **ai_service**:修改`ai_service/`目录下文件会自动重启Flask服务
