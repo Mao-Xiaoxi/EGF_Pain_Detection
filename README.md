@@ -104,50 +104,12 @@ ECG_Pain_Detection/
 - Git提交信息遵循Conventional Commits规范
 
 
-
-## 各模块基本说明
-
-- **.github/**: 存放 GitHub 工作流配置文件，如 CI/CD 自动测试、部署，以及 Issue/PR 模板。
-- **backend/**: 基于 Flask 的 RESTful API 后端，负责用户认证、数据管理和业务逻辑。
-  - `app/api/`: 定义接口路由，如认证路由 `/api/auth`。
-  - `app/core/`: 核心模块，包含安全相关功能。
-  - `app/db/`: PostgreSQL 数据库连接配置。
-  - `app/models/`: 定义数据库模型（如 User 用户模型），使用 SQLAlchemy ORM。
-  - `app/services/`: 实现业务逻辑。
-  - `app/utils/`: 通用工具函数，如日志、文件操作等。
-  - `config/`: 基于环境变量的配置管理，不同环境（开发、测试、生产）加载不同配置。
-  - `tests/`: 使用 pytest 编写的单元测试，确保核心功能正确。
-- **frontend/**: 使用 Vue3 + Vite 构建的前端界面，提供用户登录、数据上传、检测结果展示等交互功能。
-  - `src/components/`: 可复用的 Vue 组件。
-  - `src/views/`: 页面级组件，包括 LoginView（登录）、ClientView（客户端视图）、ServerView（服务端视图）等。
-  - `src/router/`: Vue Router 配置，管理页面路由。
-  - `src/stores/`: Pinia 状态管理，存储用户信息等全局状态。
-  - `src/api/`: 封装 axios 请求，与后端 API 交互。
-  - `tests/`: 包含单元测试。
-- **ai_service/**: 基于 Flask + PyTorch 的 AI 推理服务，负责多模态疼痛识别。
-  - `app/api/ai_routes.py`: AI 服务 API 路由，提供疼痛识别接口。
-  - `app/core/EGF_model/models/`: 疼痛识别模型核心实现。
-    - `PainAttnNet`: 用于 ECG 和 GSR 信号的注意力网络模型。
-    - `FacialVideoEncoder`: 用于面部视频帧的编码器模型。
-    - `MSCN`: 多尺度卷积网络模块。
-    - `fusion_predict.py`: 多模态融合预测。
-  - `app/core/EGF_model/utils/`: 工具函数，包括视频读取（video_reader）、人脸裁剪（facecrop）、CSV数据读取（csv_reader）等。
-  - `app/core/EGF_model/models/config_parser.py`: 模型配置解析。
-  - `run.py`: AI 服务启动入口（端口5001）。
-- **data/**: 存放用于训练、验证的数据集，分为原始数据和处理后数据，通常不纳入版本控制。
-- **docs/**: 项目相关文档，包括 API 文档、开发说明、项目管理文档等。
-- **scripts/**: 辅助脚本，如数据预处理、模型训练、评估脚本，便于自动化操作。
-- **tests/**: 存放集成测试和性能测试脚本，验证前后端协同工作及系统性能。
-- **docker-compose.yml**: 定义多容器应用（frontend、backend、ai_service、db），实现一键部署。
-- **.env.example**: 环境变量配置示例文件。
-- **.pre-commit-config.yaml**: 配置 Git 提交前自动运行代码格式化、Lint 检查等，保证代码质量。
-
 ## 开发指南
 - 启动环境
   ```bash
   # 在根目录构建镜像
   docker-compose build
-  # 镜像构建完成后
+  # 镜像构建完成后运行
   docker-compose up (-d) # 前台(后台)运行容器
   # 关闭容器并删除卷
   docker-compose down -v
