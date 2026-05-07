@@ -1,7 +1,3 @@
-以下是根据你提供的原始内容，重新整理、规范后的 API 接口文档。主要调整了标题层级、表格格式、代码块语言标注、错误说明结构，并去除了多余字符与非正式用语。
-
----
-
 # 医疗系统后端 API 接口文档
 
 **文档版本**：1.0  
@@ -13,29 +9,18 @@
 
 ## 目录
 
-- [1. 姿态检测器](#1-姿态检测器)
-- [2. 认证授权接口（backend）](#2-认证授权接口backend)
-- [3. AI服务接口（ai_service）](#3-ai服务接口ai_service)
-- [4. 管理员后台接口](#4-管理员后台接口)
+- [1. 认证授权接口（backend）](#1-认证授权接口backend)
+- [2. AI服务接口（ai_service）](#2-ai服务接口ai_service)
+- [3. 管理员后台接口](#3-管理员后台接口)
 
 ---
 
-## 1. 姿态检测器
-
-| 项目 | 说明                       |
-| ---- | -------------------------- |
-| 类名 | `posedetector`             |
-| 输入 | 图片                       |
-| 输出 | 推理结果（具体结构未定义） |
-
----
-
-## 2. 认证授权接口（backend）
+## 1. 认证授权接口（backend）
 
 **基础路径**：`/api/auth`  
 **黑名单机制**：登出后令牌立即失效，无法复用
 
-### 2.1 用户登录
+### 1.1 用户登录
 
 - **接口地址**：`POST /api/auth/login`
 - **接口说明**：用户账号密码登录，返回双令牌（访问令牌 + 刷新令牌）
@@ -80,7 +65,7 @@
 
 ---
 
-### 2.2 用户注册
+### 1.2 用户注册
 
 - **接口地址**：`POST /api/auth/register`
 - **接口说明**：注册普通患者账号，默认角色为 `client`
@@ -124,7 +109,7 @@
 
 ---
 
-### 2.3 刷新访问令牌
+### 1.3 刷新访问令牌
 
 - **接口地址**：`POST /api/auth/refresh`
 - **接口说明**：`access_token` 过期后，使用 `refresh_token` 刷新，无需重新登录
@@ -155,7 +140,7 @@ Authorization: Bearer {refresh_token}
 
 ---
 
-### 2.4 用户登出
+### 1.4 用户登出
 
 - **接口地址**：`POST /api/auth/logout`
 - **接口说明**：将当前令牌加入黑名单，登出后立即失效
@@ -186,7 +171,7 @@ Authorization: Bearer {access_token}
 
 ---
 
-### 2.5 管理员删除用户
+### 1.5 管理员删除用户
 
 - **接口地址**：`POST /api/auth/delete`
 - **接口说明**：仅管理员可删除普通用户，禁止删除管理员账号
@@ -232,7 +217,7 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 2.6 公共错误说明
+### 1.6 公共错误说明
 
 | 响应信息                 | 含义                      |
 | ------------------------ | ------------------------- |
@@ -242,12 +227,12 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-## 3. AI服务接口（ai_service）
+## 2. AI服务接口（ai_service）
 
 **基础路径**：`/ai`  
 **权限要求**：所有接口均为公开，无需认证
 
-### 3.1 健康检查
+### 2.1 健康检查
 
 - **接口地址**：`GET /ai/health`
 - **接口说明**：检查AI服务是否正常运行
@@ -266,7 +251,7 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 3.2 获取模型列表
+### 2.2 获取模型列表
 
 - **接口地址**：`GET /ai/models`
 - **接口说明**：获取AI服务可用的模型列表
@@ -285,7 +270,7 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 3.3 推理（路径方式）
+### 2.3 推理（路径方式）
 
 > **注意**：暂时不使用路径方式推理，以下文档仅作结构参考。
 
@@ -333,7 +318,7 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 3.4 推理（上传方式）
+### 2.4 推理（上传方式）
 
 - **接口地址**：`POST /ai/infer-upload`
 - **接口说明**：通过文件上传进行疼痛预测推理（推荐使用）
@@ -366,12 +351,12 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-## 4. 管理员后台接口
+## 3. 管理员后台接口
 
 **基础路径**：`/api/admin`  
 **权限要求**：所有接口必须携带有效管理员 `access_token`（`Authorization: Bearer {管理员登录Token}`）
 
-### 4.1 获取用户列表
+### 3.1 获取用户列表
 
 - **请求方式**：`GET`
 - **接口地址**：`/api/admin/users`
@@ -400,7 +385,7 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 4.2 创建用户（可分配角色）
+### 3.2 创建用户（可分配角色）
 
 - **请求方式**：`POST`
 - **接口地址**：`/api/admin/user/create`
@@ -440,7 +425,7 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 4.3 修改用户角色
+### 3.3 修改用户角色
 
 - **请求方式**：`POST`
 - **接口地址**：`/api/admin/user/change-role/{user_id}`
@@ -477,7 +462,7 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 4.4 删除用户
+### 3.4 删除用户
 
 - **请求方式**：`DELETE`
 - **接口地址**：`/api/admin/user/delete/{user_id}`
@@ -506,7 +491,7 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 4.5 通用状态码说明（管理员接口）
+### 3.5 通用状态码说明（管理员接口）
 
 | code | 说明                      |
 | ---- | ------------------------- |
@@ -518,5 +503,3 @@ Authorization: Bearer {admin_access_token}
 | 409  | 用户名已存在              |
 
 ---
-
-> 本规范文档根据原始内容整理，保持了所有接口定义和错误码含义不变，仅优化了结构与可读性。
