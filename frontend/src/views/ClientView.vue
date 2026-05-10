@@ -1,655 +1,538 @@
 <template>
-  <div class="client-dashboard">
-    <!-- 顶部导航 -->
-    <div class="navbar">
-      <span class="navbar-title">疼痛监测中心</span>
-      <span class="user-id" @click="showUserInfo">{{ userStore.patientId || '未登录' }}</span>
-    </div>
-
-    <!-- 核心疼痛指数 -->
-    <div class="pain-card">
-      <span class="pain-title">当前疼痛指数</span>
-      <div class="pain-content">
-        <span class="pain-value">{{ painLevel.toFixed(1) }} / 10</span>
-        <!-- 原生progress进度条 -->
-        <div class="pain-progress">
-          <progress 
-            :value="painLevel * 10" 
-            max="100" 
-            class="progress-bar"
-          ></progress>
+  <div class="server-layout">
+    <!-- 左侧导航栏 -->
+    <aside class="sidebar">
+      <div class="logo">
+        <div class="logo-icon">+</div>
+        <span class="logo-text">EGF CLIENT</span>
+      </div>
+      
+      <nav class="nav-menu">
+        <div 
+          v-for="item in menuItems" 
+          :key="item.id" 
+          class="nav-item" 
+          :class="{ active: currentTab === item.id }"
+          @click="currentTab = item.id"
+        >
+          <i :class="['fa', item.icon]"></i>
+          <span>{{ item.name }}</span>
         </div>
-        <span class="pain-level">疼痛等级:{{ getPainLevelText() }}</span>
-      </div>
-    </div>
-    
-    <!-- 新增：姿态检测结果展示（v-show改为判断是否有数据，初始也能显示容器） -->
-    <div class="module-card">
-      <span class="card-title">姿态检测结果</span>
-      <div class="pose-result">
-        <p>检测状态：{{ poseResult?.code === 200 ? '成功' : '未检测' }}</p>
-        <p>关键点数量：{{ poseResult?.data?.keypoints?.length || 0 }}</p>
-        <p>疼痛关联度：{{ poseResult?.data?.pain_score || 0 }} / 10</p>
-      </div>
-    </div>
-    
-    <!-- 监测模块标题 -->
-    <div class="module-title">实时监测数据</div>
-    
-    <!-- 实时视频监测（H5版） -->
-    <div class="module-card">
-      <span class="card-title">实时视频监测</span>
-      <div v-show="hasCameraAuth" class="camera-container">
-        <video
-          id="liveVideo"
-          class="camera-player"
-          autoplay
-          playsinline
-          muted
-          controls
-        ></video>
-        <span class="camera-tips">已开启前置摄像头监测</span>
-      </div>
-      <div v-show="!hasCameraAuth" class="camera-no-auth">
-        <span class="no-auth-text">请授权摄像头权限以启用实时监测</span>
-        <button @click="requestCameraAuth" class="auth-btn">去授权</button>
-      </div>
-    </div>
+      </nav>
 
-    <!-- 肌电信号 (EMG) -->
-    <div class="module-card">
-      <span class="card-title">肌电信号 (EMG)</span>
-      <div class="waveform">
-        <div 
-          class="waveform-item"
-          v-for="(value, index) in emgData"
-          :key="index"
-          :style="{ height: `${value / 100 * 150 + 10}px` }"
-        ></div>
+      <div class="sidebar-footer" @click="logout">
+        <i class="fa fa-sign-out"></i>
+        <span>退出系统</span>
       </div>
-      <span class="waveform-tips">采样率：1Hz</span>
-    </div>
+    </aside>
 
-    <!-- 心电信号 (ECG) - 修复标签嵌套错误 -->
-    <div class="module-card">
-      <span class="card-title">心电信号 (ECG)</span>
-      <div class="waveform">
-        <div 
-          class="waveform-item ecg"
-          v-for="(value, index) in ecgData"
-          :key="index"
-          :style="{ height: `${value / 100 * 150 + 10}px` }"
-        ></div>
+    <!-- 右侧主内容区 -->
+    <main class="main-content">
+      <!-- 顶部功能头 -->
+      <header class="top-header">
+        <div class="search-bar">
+          <i class="fa fa-search"></i>
+          <input type="text" placeholder="搜索监测记录或报告..." />
+        </div>
+        <div class="user-info">
+          <i class="fa fa-bell-o notification"></i>
+          <div class="avatar">MD</div>
+          <span class="username">医生 ID: {{ userStore.patientId || '未登录' }}</span>
+        </div>
+      </header>
+
+      <div class="page-container">
+        
+        <!-- 1. 工作台页面 -->
+        <section v-if="currentTab === 'dashboard'" class="dashboard-view">
+          <section class="welcome-section">
+            <h2>工作台 👋</h2>
+            <p>欢迎回来，您可以快速管理病例或启动新的疼痛检测任务。</p>
+            
+            <div class="quick-actions">
+              <div class="action-card" @click="currentTab = 'patients'">
+                <i class="fa fa-user-plus"></i>
+                <span>新增病例</span>
+              </div>
+              <div class="action-card primary" @click="currentTab = 'detection'">
+                <i class="fa fa-play-circle"></i>
+                <span>发起检测</span>
+              </div>
+            </div>
+
+            <div class="stat-cards">
+              <div class="stat-card">
+                <span class="stat-label">管理患者数</span>
+                <span class="stat-value">{{ patientList.length }}</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">今日已检测</span>
+                <span class="stat-value">12</span>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <!-- 2. 病例管理页面 (参考 Server 端逻辑) -->
+        <section v-else-if="currentTab === 'patients'" class="patients-view">
+          <div class="page-header">
+            <h2 class="page-title">病人管理</h2>
+            <button class="add-case-btn" @click="currentTab = 'dashboard'">
+              <i class="fa fa-plus"></i> 新建病例
+            </button>
+          </div>
+
+          <div class="table-card">
+            <table class="case-table">
+              <thead>
+                <tr>
+                  <th>患者姓名</th>
+                  <th>监测状态</th>
+                  <th>最后更新</th>
+                  <th style="text-align: right;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-for="p in patientList" :key="p.id">
+                  <tr class="case-row" :class="{ 'is-active': isShowHistory[p.id] }">
+                    <td class="patient-name-cell">{{ p.name }}</td>
+                    <td>
+                      <span :class="['status-tag', p.online ? 'online' : 'offline']">
+                        {{ p.online ? '正在监测' : '已离线' }}
+                      </span>
+                    </td>
+                    <td class="text-time">{{ p.updateTime }}</td>
+                    <td class="action-cell">
+                      <div class="op-wrapper">
+                        <button class="btn-text-danger" @click="handleDeleteUser(p.name)">删除</button>
+                        <div class="divider"></div>
+                        <div class="detail-trigger" @click="togglePainHistory(p.id)">
+                          <span class="view-detail">历史趋势</span>
+                          <i class="fa fa-chevron-right expand-icon" :class="{ 'rotated': isShowHistory[p.id] }"></i>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                  <!-- 趋势图展示 -->
+                  <tr v-if="isShowHistory[p.id]" class="detail-row">
+                    <td colspan="4">
+                      <div class="detail-container">
+                        <div class="pain-chart-wrapper">
+                          <div v-for="(val, i) in p.painHistory" :key="i" 
+                               class="mini-bar" 
+                               :style="{ height: (val*10) + '%', backgroundColor: getPainLevelColor(val) }">
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 3. 发起检测页面 -->
+        <section v-else-if="currentTab === 'detection'" class="detection-view">
+          <!-- 实时疼痛监测头部设计 -->
+          <section class="welcome-section">
+            <h2>实时疼痛监测 👋</h2>
+            <p>当前监测状态：<span :class="poseResult?.code === 200 ? 'text-green' : 'text-gray'">{{ poseResult?.code === 200 ? '正在分析' : '待机中' }}</span></p>
+            
+            <div class="stat-cards">
+              <!-- 疼痛指数预测卡片 -->
+              <div class="stat-card">
+                <span class="stat-label">当前疼痛指数预测</span>
+                <div class="pain-value-row">
+                  <span class="stat-value" :style="{ color: getPainColor() }">{{ painLevel.toFixed(1) }}</span>
+                  <span class="pain-unit">/ 10.0</span>
+                  <span :class="['pain-badge', getPainLevelClass()]">{{ getPainLevelText() }}</span>
+                </div>
+                <!-- 进度条 -->
+                <div class="progress-track">
+                  <div class="progress-fill" :style="{ width: `${painLevel * 10}%`, background: getPainColor() }"></div>
+                </div>
+              </div>
+
+              <!-- 特征识别统计卡片 -->
+              <div class="stat-card">
+                <span class="stat-label">捕捉特征点</span>
+                <span class="stat-value">{{ poseResult?.data?.keypoints?.length || 0 }} <small>pts</small></span>
+              </div>
+            </div>
+          </section>
+
+          <!-- 数据上传与分析区 -->
+          <div class="monitoring-grid">
+            <!-- 视频分析 -->
+            <div class="data-table-container module-card">
+              <div class="card-header-flex">
+                <h3 class="card-title"><i class="fa fa-video-camera"></i> 视频分析窗口</h3>
+                <button class="primary-btn-sm" @click="$refs.videoFileInput.click()">
+                  <i class="fa fa-upload"></i> 上传视频
+                </button>
+                <input type="file" ref="videoFileInput" hidden accept="video/*" @change="handleVideoUpload">
+              </div>
+              <div class="video-container">
+                <div v-if="!videoUrl" class="empty-state-placeholder">
+                  <i class="fa fa-file-video-o"></i>
+                  <p>请上传患者监控视频以进行姿态检测</p>
+                </div>
+                <video v-else ref="videoPlayer" :src="videoUrl" controls class="main-video-player"></video>
+              </div>
+            </div>
+
+            <!-- 信号监测区 -->
+            <div class="waveform-section">
+              <!-- GSR -->
+              <div class="data-table-container module-card">
+                <div class="card-header-flex">
+                  <h3 class="card-title"><i class="fa fa-bolt"></i> 皮肤电信号 (GSR)</h3>
+                  <button class="text-btn" @click="$refs.gsrFileInput.click()">上传 GSR</button>
+                  <input type="file" ref="gsrFileInput" hidden accept=".csv,.xlsx,.xls" @change="handleGsrUpload">
+                </div>
+                <div class="chart-wrapper">
+                  <div v-if="!hasGsrData" class="empty-state-placeholder sm">
+                    <i class="fa fa-line-chart"></i>
+                  </div>
+                  <canvas id="gsrChart" :class="{ 'hidden': !hasGsrData }"></canvas>
+                </div>
+              </div>
+
+              <!-- ECG -->
+              <div class="data-table-container module-card">
+                <div class="card-header-flex">
+                  <h3 class="card-title"><i class="fa fa-heartbeat"></i> 心电信号 (ECG)</h3>
+                  <button class="text-btn" @click="$refs.ecgFileInput.click()">上传 ECG</button>
+                  <input type="file" ref="ecgFileInput" hidden accept=".csv,.xlsx,.xls" @change="handleEcgUpload">
+                </div>
+                <div class="chart-wrapper">
+                  <div v-if="!hasEcgData" class="empty-state-placeholder sm">
+                    <i class="fa fa-area-chart"></i>
+                  </div>
+                  <canvas id="ecgChart" :class="{ 'hidden': !hasEcgData }"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+        
       </div>
-      <span class="waveform-tips">采样率：1Hz</span>
-    </div>
-
-    <!-- 底部操作按钮组 -->
-    <div class="btn-group">
-      <button @click="refreshData">刷新数据</button>
-      <button @click="logout" class="logout-btn">退出登录</button>
-    </div>
+    </main>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, reactive, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { useRouter } from 'vue-router'
-import { io } from 'socket.io-client'
+import * as XLSX from 'xlsx'
+import Chart from 'chart.js/auto'
 
-// ========== 基础状态定义 ==========
 const userStore = useUserStore()
 const router = useRouter()
-const painLevel = ref(0)
-const emgData = ref(Array.from({ length: 20 }, () => Math.random() * 100))
-const ecgData = ref(Array.from({ length: 20 }, () => Math.random() * 100))
-const hasCameraAuth = ref(false)
-let mediaStream = null
-let simulationTimer = null
-const poseResult = ref({})
-let frameTimer = null
+
+// 基础状态
+const currentTab = ref('dashboard')
+const menuItems = [
+  { id: 'dashboard', name: '工作台', icon: 'fa-th-large' },
+  { id: 'patients', name: '病人管理', icon: 'fa-user-md' },
+  { id: 'detection', name: '发起检测', icon: 'fa-heartbeat' }
+]
+
+// 疼痛分析相关状态
+const painLevel = ref(0.0)
+const poseResult = ref({ code: 0, data: { keypoints: [] } })
+const videoUrl = ref(null)
+const hasGsrData = ref(false)
+const hasEcgData = ref(false)
+
 let socket = null
+let frameTimer = null
+let ecgChartInstance = null
+let gsrChartInstance = null
+// 引用模板元素
+const videoFileInput = ref(null)
+const ecgFileInput = ref(null)
+const gsrFileInput = ref(null)
 
-// ========== 工具函数封装 ==========
-const getNativeVideoElement = async () => {
-  await nextTick()
-  const el = document.getElementById('liveVideo')
-  return el instanceof HTMLVideoElement ? el : null
+
+// 模拟病例列表
+const patientList = ref([
+  { id: '001', name: '张三', online: true, updateTime: '刚刚', painHistory: [2, 3, 5] },
+  { id: '002', name: '李四', online: false, updateTime: '1小时前', painHistory: [1, 2, 2] }
+])
+const isShowHistory = reactive({})
+
+// 疼痛显示逻辑助手
+const getPainColor = () => {
+  if (painLevel.value >= 7) return '#ef4444' // 高
+  if (painLevel.value >= 3) return '#f59e0b' // 中
+  return '#10b981' // 低
 }
-
-const showToast = (options) => {
-  const toast = document.createElement('div')
-  toast.style.cssText = `
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    padding: 10px 20px;
-    background: rgba(0,0,0,0.7);
-    color: #fff;
-    border-radius: 4px;
-    font-size: 14px;
-    z-index: 9999;
-    pointer-events: none;
-  `
-  toast.textContent = options.title || '提示'
-  document.body.appendChild(toast)
-  setTimeout(() => {
-    if (document.body.contains(toast)) document.body.removeChild(toast)
-  }, options.duration || 2000)
-}
-
-const showModal = (options) => {
-  return new Promise((resolve) => {
-    const result = confirm(`${options.title}\n${options.content}`)
-    resolve({ confirm: result, cancel: !result })
-  })
-}
-
-const redirectTo = (options) => {
-  const targetUrl = options.url.replace('/pages', '')
-  router.push(targetUrl)
-}
-// ========== Socket.IO连接逻辑 ==========
-const connectSocketIO = () => {
-  if (socket) {
-    try { socket.disconnect() } catch (e) {}
-    socket = null
-  }
-
-  const backendUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
-
-  socket = io(backendUrl, {
-  transports: ['websocket'],  // 只走 websocket 最稳定
-  reconnection: true,
-  reconnectionAttempts: 5,
-  reconnectionDelay: 500,
-  forceNew: true,
-  cors: { origin: "*" }       // 允许跨域
-})
-
-  socket.on('connect', () => {
-    console.log('✅ Socket.IO 已连接', socket.id)
-    showToast({ title: '已连接到姿态检测服务' })
-    startSendingFrames()
-  })
-
-  socket.on('connected', (data) => {
-    console.log('📶 服务器握手信息：', data)
-  })
-
-  socket.on('message', (data) => {
-    console.log('📥 收到姿态检测结果:', data)
-    poseResult.value = data
-    if (data.data?.pain_score !== undefined) {
-      painLevel.value = data.data.pain_score
-    }
-  })
-
-  socket.on('disconnect', (reason) => {
-    console.log('🔌 断开：', reason)
-    stopSendingFrames()
-  })
-
-  socket.on('connect_error', (error) => {
-    console.error('❌ 连接错误：', error)
-    showToast({ title: '连接失败，请重启后端' })
-  })
-}
-
-const disconnectSocketIO = () => {
-  if (socket) {
-    socket.disconnect()
-    socket = null
-  }
-}
-
-const startSendingFrames = () => {
-  if (frameTimer) return
-  frameTimer = setInterval(() => {
-    captureAndSendFrame()
-  }, 200)
-}
-
-const stopSendingFrames = () => {
-  if (frameTimer) {
-    clearInterval(frameTimer)
-    frameTimer = null
-  }
-}
-
-const captureAndSendFrame = async () => {
-  if (!socket || !socket.connected) return
-  const videoEl = await getNativeVideoElement()
-  if (!videoEl || videoEl.readyState < 2) return
-
-  try {
-    const targetWidth = 640
-    const targetHeight = 480
-    const canvas = document.createElement('canvas')
-    canvas.width = targetWidth
-    canvas.height = targetHeight
-    const ctx = canvas.getContext('2d')
-    ctx.drawImage(videoEl, 0, 0, targetWidth, targetHeight)
-    const base64Data = canvas.toDataURL('image/jpeg', 0.7)
-    socket.emit('frame_data', base64Data)
-  } catch (error) {
-    console.error('捕获视频帧失败:', error)
-  }
-}
-
-// ========== 摄像头相关逻辑 ==========
-const checkCameraAuth = async () => {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    showToast({ title: '浏览器不支持摄像头', duration: 3000 })
-    hasCameraAuth.value = false
-    return
-  }
-
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: 640, height: 480 },
-      audio: false
-    })
-    mediaStream = stream
-    const videoEl = await getNativeVideoElement()
-    if (!videoEl) {
-      console.error('❌ 无法获取 video 元素')
-      hasCameraAuth.value = false
-      return
-    }
-
-    videoEl.srcObject = stream
-    try {
-      await videoEl.play()
-      console.log('✅ 摄像头自动播放成功')
-      hasCameraAuth.value = true
-      connectSocketIO()
-    } catch (playErr) {
-      console.warn('⚠️ 需点击播放')
-      showToast({ title: '请点击视频画面开始' })
-      hasCameraAuth.value = true
-      videoEl.addEventListener('click', async () => {
-        await videoEl.play()
-        connectSocketIO()
-      }, { once: true })
-    }
-  } catch (err) {
-    hasCameraAuth.value = false
-    if (err.name === 'NotAllowedError') {
-      showToast({ title: '请授权摄像头权限' })
-    } else if (err.name === 'NotFoundError') {
-      showToast({ title: '未检测到摄像头' })
-    } else {
-      console.error('❌ 摄像头失败:', err)
-      showToast({ title: '摄像头初始化失败' })
-    }
-  }
-}
-
-const requestCameraAuth = async () => {
-  const loading = document.createElement('div')
-  loading.style.cssText = `
-    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-    background: rgba(0,0,0,0.5); color: #fff;
-    display: flex; justify-content: center; align-items: center;
-    z-index: 9998;
-  `
-  loading.textContent = '请求摄像头权限...'
-  document.body.appendChild(loading)
-
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: 640, height: 480 },
-      audio: false
-    })
-    mediaStream = stream
-    const videoEl = await getNativeVideoElement()
-    if (!videoEl) {
-      showToast({ title: '视频元素加载失败' })
-      hasCameraAuth.value = false
-      return
-    }
-    videoEl.srcObject = stream
-    await videoEl.play()
-    hasCameraAuth.value = true
-    showToast({ title: '摄像头授权成功' })
-    connectSocketIO()
-  } catch (err) {
-    hasCameraAuth.value = false
-    if (err.name === 'NotAllowedError') {
-      alert('请开启浏览器摄像头权限')
-    } else if (err.name === 'NotFoundError') {
-      showToast({ title: '未检测到摄像头设备' })
-    } else {
-      console.error('❌ 授权失败:', err)
-      showToast({ title: '摄像头授权失败' })
-    }
-  } finally {
-    document.body.removeChild(loading)
-  }
-}
-
-// ========== 数据模拟逻辑 ==========
-const startDataSimulation = () => {
-  simulationTimer = setInterval(() => {
-    if (!poseResult.value?.data?.pain_score) {
-      painLevel.value = Math.max(0, Math.min(10, painLevel.value + (Math.random() - 0.5) * 0.8))
-    }
-    emgData.value = emgData.value.map(v => Math.max(0, Math.min(100, v + (Math.random() - 0.5) * 10)))
-    ecgData.value = ecgData.value.map(v => Math.max(0, Math.min(100, v + (Math.random() - 0.5) * 10)))
-  }, 1000)
-}
-
 const getPainLevelText = () => {
-  if (painLevel.value < 3) return '轻度'
-  if (painLevel.value < 7) return '中度'
-  return '重度'
+  if (painLevel.value >= 7) return '重度疼痛'
+  if (painLevel.value >= 3) return '中度疼痛'
+  return '轻微/无感'
+}
+const getPainLevelClass = () => {
+  if (painLevel.value >= 7) return 'danger'
+  if (painLevel.value >= 3) return 'warning'
+  return 'success'
 }
 
+
+let charts = { ecg: null, gsr: null }
+
+const initChart = (id, label, data, color) => {
+  const ctx = document.getElementById(id).getContext('2d')
+  if (charts[id]) charts[id].destroy()
+  charts[id] = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map((_, i) => i),
+      datasets: [{ label, data, borderColor: color, fill: false, tension: 0.2, pointRadius: 0 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+  })
+}
+
+// 视频上传
+const handleVideoUpload = (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (videoUrl.value) URL.revokeObjectURL(videoUrl.value);
+  videoUrl.value = URL.createObjectURL(file);
+  showToast({ title: '视频已载入' });
+};
+
+// 信号解析与绘图
+const createLineChart = (canvasId, label, data, color) => {
+  const ctx = document.getElementById(canvasId).getContext('2d');
+  return new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: Array.from({ length: data.length }, (_, i) => i),
+      datasets: [{
+        label, data, borderColor: color, borderWidth: 1.5, pointRadius: 0, fill: false, tension: 0.1
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: { x: { display: false }, y: { beginAtZero: false } },
+      plugins: { legend: { display: false } }
+    }
+  });
+}
+
+const handleGsrUpload = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const data = await file.arrayBuffer();
+    const workbook = XLSX.read(data);
+    const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+    const jsonData = XLSX.utils.sheet_to_json(worksheet);
+    const values = jsonData.map(row => row.gsr || row.Gsr || row.GSR || Object.values(row)[0]).filter(v => !isNaN(parseFloat(v)));
+    if (values.length > 0) {
+      hasGsrData.value = true;
+      await nextTick();
+      if (gsrChartInstance) gsrChartInstance.destroy();
+      gsrChartInstance = createLineChart('gsrChart', 'GSR', values, '#0052D9');
+      showToast({ title: 'GSR 数据同步成功' });
+    }
+  } catch (err) { showToast({ title: '格式错误' }); }
+}
+
+
+const handleEcgUpload = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const data = await file.arrayBuffer();
+    const workbook = XLSX.read(data);
+    const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+    const jsonData = XLSX.utils.sheet_to_json(worksheet);
+    const values = jsonData.map(row => row.ecg || row.Ecg || row.ECG || Object.values(row)[0]).filter(v => !isNaN(parseFloat(v)));
+    if (values.length > 0) {
+      hasEcgData.value = true;
+      await nextTick();
+      if (ecgChartInstance) ecgChartInstance.destroy();
+      ecgChartInstance = createLineChart('ecgChart', 'ECG', values, '#ef4444');
+      showToast({ title: 'ECG 数据同步成功' });
+    }
+  } catch (err) { showToast({ title: '格式错误' }); }
+}
+
+// 数据重置
 const refreshData = () => {
-  emgData.value = Array.from({ length: 20 }, () => Math.random() * 100)
-  ecgData.value = Array.from({ length: 20 }, () => Math.random() * 100)
-  showToast({ title: '数据已刷新' })
-}
-
-// ========== 登录/退出逻辑 ==========
-const logout = async () => {
-  const res = await showModal({ title: '确认退出', content: '退出后将断开监测连接' })
-  if (res.confirm) {
-    stopSendingFrames()
-    disconnectSocketIO()
-    if (mediaStream) mediaStream.getTracks().forEach(track => track.stop())
-    if (userStore.logout) userStore.logout()
-    redirectTo({ url: '/' })
-  }
+  if (videoUrl.value) URL.revokeObjectURL(videoUrl.value);
+  videoUrl.value = null;
+  hasEcgData.value = false;
+  hasGsrData.value = false;
+  painLevel.value = 0;
+  if (ecgChartInstance) ecgChartInstance.destroy();
+  if (gsrChartInstance) gsrChartInstance.destroy();
+  showToast({ title: '监测数据已清空' });
 }
 
 const showUserInfo = () => {
-  showToast({ title: `患者ID：${userStore.patientId || '未登录'}` })
+  alert(`当前登录患者ID: ${userStore.patientId}`);
 }
 
-// ========== 生命周期钩子 ==========
-onMounted(async () => {
-  const token = localStorage.getItem('token')
+const showToast = (options) => {
+  console.log("Toast:", options.title);
+}
 
-  if (token===null) {
-    showToast({ title: '哈吉米先登录喵' })
-    redirectTo({ url: '/' })
-    return
-  }
-
-  await nextTick()
-  setTimeout(() => {
-    checkCameraAuth()
-  }, 100)
-
-  startDataSimulation()
-})
 
 onBeforeUnmount(() => {
-  clearInterval(simulationTimer)
-  stopSendingFrames()
-  disconnectSocketIO()
-  if (mediaStream) {
-    mediaStream.getTracks().forEach(track => track.stop())
-    mediaStream = null
-  }
+  if (videoUrl.value) URL.revokeObjectURL(videoUrl.value);
+  if (ecgChartInstance) ecgChartInstance.destroy();
+  if (gsrChartInstance) gsrChartInstance.destroy();
 })
+
+const logout = () => { if(confirm('退出系统？')) router.push('/') }
+const togglePainHistory = (id) => isShowHistory[id] = !isShowHistory[id]
 </script>
 
 <style scoped>
-/* 全局容器样式 */
-.client-dashboard {
-  min-height: 100vh;
-  background-color: #f5f5f5;
-  padding: 10px;
-  box-sizing: border-box;
-}
+/* 继承 Server 端的布局风格 */
+.server-layout { display: flex; height: 100vh; background: #f8fafc; font-family: 'Inter', sans-serif; }
+.sidebar { width: 240px; background: #fff; border-right: 1px solid #e2e8f0; display: flex; flex-direction: column; padding: 1.5rem 0; }
+.logo { padding: 0 1.5rem 2rem; display: flex; align-items: center; gap: 10px; color: #0052D9; font-weight: bold; }
+.logo-icon { background: #0052D9; color: white; width: 30px; height: 30px; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
 
-/* 顶部导航栏 */
-.navbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 20px;
-  background: #fff;
-  border-radius: 10px;
-  margin-bottom: 20px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-}
-.navbar-title {
-  font-size: 32px;
-  font-weight: 600;
-  color: #333;
-}
-.user-id {
-  font-size: 26px;
-  color: #666;
-  cursor: pointer;
-  transition: color 0.2s;
-}
-.user-id:hover {
-  color: #007AFF;
-}
+.nav-item { padding: 0.8rem 1.5rem; display: flex; align-items: center; gap: 12px; cursor: pointer; color: #64748b; }
+.nav-item.active { background: #eff6ff; color: #0052D9; border-right: 3px solid #0052D9; font-weight: 600; }
 
-/* 疼痛指数卡片 */
-.pain-card {
-  background: #fff;
-  padding: 20px;
-  border-radius: 10px;
-  margin-bottom: 20px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-}
-.pain-title {
-  font-size: 30px;
-  color: #333;
-  margin-bottom: 15px;
-  display: block;
-  font-weight: 500;
-}
-.pain-content {
+.nav-menu {
+  flex: 1;                /* 自动撑开，占据所有剩余空间 */
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
-.pain-value {
-  font-size: 40px;
-  font-weight: 700;
-  color: #FF6B6B;
-}
-.pain-progress {
-  width: 100%;
-  margin: 10px 0;
-}
-.progress-bar {
-  width: 100%;
-  height: 8px;
-  accent-color: #FF6B6B; /* 进度条颜色适配现代浏览器 */
-}
-.pain-level {
-  font-size: 28px;
-  color: #666;
+.sidebar-footer {
+  padding: 1rem 1.5rem;
+  border-top: 1px solid #f1f5f9;
+  color: #94a3b8;
+  cursor: pointer;
 }
 
-/* 模块标题 */
-.module-title {
-  font-size: 30px;
-  font-weight: 600;
-  color: #333;
-  margin: 20px 0 10px;
+.main-content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.top-header { height: 64px; background: #fff; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; padding: 0 2rem; }
+.page-container { padding: 2rem; overflow-y: auto; }
+.search-bar {
+  background: #f1f5f9;
+  padding: 0.5rem 1rem;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  width: 300px;
+}
+.search-bar input {
+  background: transparent;
+  border: none;
+  margin-left: 8px;
+  outline: none;
+  font-size: 0.9rem;
+}
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.avatar {
+  width: 36px; height: 36px;
+  background: #0052D9;
+  color: white;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.75rem;
 }
 
-/* 通用模块卡片 */
-.module-card {
-  background: #fff;
-  padding: 20px;
-  border-radius: 10px;
-  margin-bottom: 20px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-}
-.card-title {
-  font-size: 28px;
-  color: #333;
-  margin-bottom: 15px;
-  display: block;
-  font-weight: 500;
-}
+/* 工作台快捷按钮 */
+.quick-actions { display: flex; gap: 20px; margin: 2rem 0; }
+.action-card { flex: 1; padding: 2rem; background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; gap: 15px; cursor: pointer; transition: 0.2s; }
+.action-card i { font-size: 2rem; color: #64748b; }
+.action-card:hover { transform: translateY(-5px); box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+.action-card.primary { background: #0052D9; color: white; }
+.action-card.primary i { color: white; }
 
-/* 摄像头容器样式 - 固定4:3长宽比 */
-.camera-container {
-  width: 100%;
-  padding-top: 75%; /* 4:3 比例 = 3/4*100% = 75% */
-  position: relative;
-  border-radius: 8px;
+/* 病例表格样式 */
+.table-card {
+  background: white;
+  border-radius: 12px;
   overflow: hidden;
-  background-color: #000;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  border: 1px solid #e2e8f0;
 }
-.camera-player {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover; /* 裁剪多余部分，填满容器（推荐，无黑边） */
-}
-.camera-tips {
-  position: absolute;
-  bottom: 10px;
-  left: 10px;
-  font-size: 12px;
-  color: #fff;
-  background: rgba(0,0,0,0.5);
-  padding: 5px 10px;
-  border-radius: 4px;
-}
+.case-table { width: 100%; border-collapse: collapse; }
+.case-table th { background: #f8fafc; padding: 16px; text-align: left; color: #64748b; border-bottom: 1px solid #e2e8f0; }
+.case-table td { padding: 16px; border-bottom: 1px solid #f1f5f9; }
+.status-tag { padding: 4px 10px; border-radius: 4px; font-size: 12px; }
+.status-tag.online { background: #dcfce7; color: #166534; }
+.status-tag.offline { background: #f1f5f9; color: #64748b; }
 
-/* 摄像头无权限提示 */
-.camera-no-auth {
-  width: 100%;
-  padding-top: 75%; /* 和视频容器一致的4:3比例 */
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  background: #f9f9f9;
-  border-radius: 8px;
-  gap: 20px;
-  position: relative; /* 让内部元素居中 */
-}
-.camera-no-auth .no-auth-text,
-.camera-no-auth .auth-btn {
-  position: absolute;
-}
-.camera-no-auth .no-auth-text {
-  top: 40%;
-  font-size: 14px;
-  color: #666;
-}
-.camera-no-auth .auth-btn {
-  top: 50%;
-  padding: 10px 20px;
-  background: #007AFF;
-  color: #fff;
-  border-radius: 4px;
-  font-size: 14px;
-  border: none;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-.no-auth-text {
-  font-size: 14px;
-  color: #666;
-}
-.auth-btn {
-  padding: 10px 20px;
-  background: #007AFF;
-  color: #fff;
-  border-radius: 4px;
-  font-size: 14px;
-  border: none;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-.auth-btn:hover {
-  background: #0066cc;
-}
+/* 疼痛状态样式 */
+.welcome-section { margin-bottom: 2rem; }
+.text-green { color: #10b981; font-weight: bold; }
+.text-gray { color: #94a3b8; }
+.stat-cards { display: flex; gap: 20px; margin-top: 1.5rem; }
+.stat-card { background: #fff; padding: 1.5rem; border-radius: 12px; border: 1px solid #e2e8f0; flex: 1; }
+.stat-label { color: #64748b; font-size: 0.9rem; }
+.pain-value-row { display: flex; align-items: baseline; gap: 8px; margin: 10px 0; }
+.stat-value { font-size: 2rem; font-weight: 800; }
+.pain-unit { color: #94a3b8; }
+.pain-badge { padding: 4px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; }
+.pain-badge.success { background: #dcfce7; color: #166534; }
+.pain-badge.warning { background: #fef3c7; color: #92400e; }
+.pain-badge.danger { background: #fee2e2; color: #991b1b; }
 
-/* 波形图样式 */
-.waveform {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  height: 160px;
-  background: #f9f9f9;
-  padding: 0 10px;
-  border-radius: 8px;
-  margin-bottom: 10px;
-}
-.waveform-item {
-  width: 4px;
-  background: #007AFF;
-  border-radius: 2px;
-  transition: height 0.3s ease;
-}
-.waveform-item.ecg {
-  background: #FF2D55;
-}
-.waveform-tips {
-  font-size: 24px;
-  color: #999;
-}
+/* 进度条 */
+.progress-track { height: 8px; background: #f1f5f9; border-radius: 4px; overflow: hidden; margin-top: 10px; }
+.progress-fill { height: 100%; transition: 0.5s ease; }
 
-/* 底部按钮组 */
-.btn-group {
-  display: flex;
-  gap: 20px;
-  padding: 20px;
+/* 检测网格与卡片 */
+.monitoring-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 24px; }
+.module-card { background: white; border-radius: 12px; border: 1px solid #e2e8f0; padding: 1.5rem; }
+.card-header-flex { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+.video-container { background: #0f172a; border-radius: 8px; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.empty-state-placeholder {
+  height: 100%; display: flex; flex-direction: column; justify-content: center;
+  align-items: center; color: #94a3b8; gap: 12px;
 }
-.btn-group button {
-  flex: 1;
-  height: 80px;
-  border-radius: 40px;
-  font-size: 28px;
-  border: none;
-  background: #007AFF;
-  color: #fff;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-.btn-group button:hover {
-  background: #0066cc;
-}
-.logout-btn {
-  background: #f5f5f5 !important;
-  color: #666 !important;
-}
-.logout-btn:hover {
-  background: #e5e5e5 !important;
-}
+.empty-state-placeholder.sm { height: 120px; }
+.main-video-player { width: 100%; height: 100%; }
+.chart-wrapper { height: 150px; position: relative; }
+.waveform-section { display: flex; flex-direction: column; gap: 20px; }
+.hidden { display: none; }
+canvas { width: 100% !important; height: 100% !important; }
 
-/* 姿态检测结果展示样式 */
-.pose-result {
-  padding: 15px;
-  background: #f9f9f9;
-  border-radius: 8px;
-  margin-top: 10px;
+/* 按钮样式 */
+.add-case-btn { background: #fff; border: 1px solid #e2e8f0; padding: 10px 20px; border-radius: 20px; cursor: pointer; font-weight: 500; transition: 0.2s; }
+.add-case-btn:hover { background: #f8fafc; border-color: #cbd5e0; } 
+
+.primary-btn-sm {
+  background: #0052D9; color: white; border: none; padding: 6px 12px;
+  border-radius: 6px; cursor: pointer; font-size: 0.85rem;
 }
-.pose-result p {
-  margin: 8px 0;
-  font-size: 14px;
-  color: #333;
+.text-btn { background: transparent; border: none; color: #0052D9; cursor: pointer; font-weight: 500; }
+.reset-btn-large {
+  width: 100%; margin-top: 2rem; padding: 12px; background: white;
+  border: 1px solid #e2e8f0; border-radius: 8px; color: #64748b;
+  cursor: pointer; transition: 0.2s;
 }
-.pose-result p:first-child {
-  color: #67c23a;
-  font-weight: bold;
-}
-.pose-result p:nth-child(2) {
-  color: #409eff;
-}
-.pose-result p:last-child {
-  color: #ff6b6b;
-  font-weight: bold;
-}
+.reset-btn-large:hover { background: #fef2f2; color: #ef4444; border-color: #fee2e2; }
+
+
+/* 其他通用样式 */
+.stat-cards { display: flex; gap: 20px; margin-top: 1rem; }
+.stat-card { background: #fff; padding: 1.5rem; border-radius: 12px; flex: 1; border: 1px solid #e2e8f0; }
+.stat-value { display: block; font-size: 1.8rem; font-weight: bold; margin-top: 5px; color: #0052D9; }
+.op-wrapper { display: flex; align-items: center; gap: 12px; justify-content: flex-end; }
+.divider { width: 1px; height: 14px; background: #e2e8f0; }
+.btn-text-danger { background: none; border: none; color: #ef4444; cursor: pointer; }
+.detail-trigger { display: flex; align-items: center; gap: 5px; color: #0052D9; cursor: pointer; }
+.pain-chart-wrapper { height: 60px; display: flex; align-items: flex-end; gap: 3px; }
+.mini-bar { flex: 1; border-radius: 2px 2px 0 0; }
 </style>

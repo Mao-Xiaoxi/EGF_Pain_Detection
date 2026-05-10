@@ -1,202 +1,361 @@
 <template>
-  <div class="server-dashboard">
-    <!-- 顶部导航 -->
-    <div class="header">
-      <span class="title">在线患者列表</span>
-      <button class="refresh-btn" @click="refreshList">刷新</button>
-    </div>
-
-    <!-- 筛选按钮组：按疼痛等级筛选 -->
-    <div class="filter-group">
-      <button 
-        class="filter-btn" 
-        :class="{ active: activeFilter === 'all' }"
-        @click="changeFilter('all')"
-      >
-        全部患者
-      </button>
-      <button 
-        class="filter-btn" 
-        :class="{ active: activeFilter === 'mild' }"
-        @click="changeFilter('mild')"
-      >
-        轻度疼痛(0-3)
-      </button>
-      <button 
-        class="filter-btn" 
-        :class="{ active: activeFilter === 'moderate' }"
-        @click="changeFilter('moderate')"
-      >
-        中度疼痛(3-7)
-      </button>
-      <button 
-        class="filter-btn" 
-        :class="{ active: activeFilter === 'severe' }"
-        @click="changeFilter('severe')"
-      >
-        重度疼痛(≥7)
-      </button>
-    </div>
-
-    <!-- 加载状态 -->
-    <div class="loading" v-if="isLoading">
-      <span>加载患者数据中...</span>
-    </div>
-
-    <!-- 空数据状态 -->
-    <div class="empty" v-else-if="filteredPatientList?.length === 0">
-      <span class="empty-text">暂无符合条件的患者</span>
-    </div>
-
-    <!-- 筛选后的患者列表 -->
-    <div class="patient-list" v-else>
-      <div 
-        class="patient-card" 
-        v-for="p in filteredPatientList" 
-        :key="p.id"
-      >
-        <!-- 患者基础信息 -->
-        <div class="patient-header" @click="togglePainHistory(p.id)">
-          <div class="name-status">
-            <span 
-              class="patient-name" 
-              :class="{ severe: p.lastPainLevel >= 7 }"
-            >
-              {{ p.name }}
-            </span>
-            <div class="status-tag" :class="p.online ? 'online' : 'offline'">
-              {{ p.online ? '在线' : '离线' }}
-            </div>
-          </div>
-          <div class="pain-current">
-            <span class="pain-label">当前疼痛指数：</span>
-            <span class="pain-value" :class="getPainLevelClass(p.lastPainLevel)">
-              {{ p.lastPainLevel }}
-            </span>
-          </div>
-          <!-- 替换uni-icons为Font Awesome箭头图标 -->
-          <i 
-            class="fa fa-chevron-down" 
-            style="font-size: 18px; color: #999; transition: transform 0.2s;"
-            :style="{ transform: isShowHistory[p.id] ? 'rotate(180deg)' : 'rotate(0)' }"
-          ></i>
+  <div class="server-layout">
+    <!-- 左侧导航栏 -->
+    <aside class="sidebar">
+      <div class="logo">
+        <div class="logo-icon">+</div>
+        <span class="logo-text">EGF Server</span>
+      </div>
+      
+      <nav class="nav-menu">
+        <div 
+          v-for="item in menuItems" 
+          :key="item.id" 
+          class="nav-item" 
+          :class="{ active: currentTab === item.id }"
+          @click="switchTab(item.id)"
+        >
+          <i :class="['fa', item.icon]"></i>
+          <span>{{ item.name }}</span>
         </div>
+      </nav>
 
-        <!-- 疼痛等级变化（展开时显示） -->
-        <div class="pain-history" v-if="isShowHistory[p.id]">
-          <span class="history-title">疼痛等级变化（近10分钟）</span>
+      <div class="sidebar-footer" @click="logout">
+        <i class="fa fa-sign-out"></i>
+        <span>退出登录</span>
+      </div>
+    </aside>
+
+    <!-- 右侧主内容区 -->
+    <main class="main-content">
+      <!-- 顶部功能头 -->
+      <header class="top-header">
+        <div class="search-bar">
+          <i class="fa fa-search"></i>
+          <input type="text" placeholder="搜索患者姓名、ID或状态..." />
+        </div>
+        <div class="user-info">
+          <i class="fa fa-bell-o notification"></i>
+          <div class="avatar">Admin</div>
+          <span class="username">系统管理员</span>
+        </div>
+      </header>
+
+      <div class="page-container">
+        <section v-if="currentTab === 'dashboard'" class="dashboard-view">
+        <!-- 欢迎及统计概览 -->
+        <section class="welcome-section">
+          <h2>你好，管理员 👋</h2>
+          <p>今天是 {{ currentDate }}，当前有 {{ severeCount }} 个重度疼痛预警待处理。</p>
           
-          <!-- 疼痛趋势图表（连接式柱状图+趋势线） -->
-          <div class="pain-chart">
-            <!-- 基准线 -->
-            <div class="chart-base-line"></div>
-            
-            <!-- 渲染连接式柱状条（无间隙） -->
-            <div 
-              class="chart-bar" 
-              v-for="(value, index) in p.painHistory" 
-              :key="`bar-${index}`"
-              :style="{ 
-                left: `${index * 10}%`, 
-                width: `10%`,
-                height: `${value / 10 * 100}%`,
-                bottom: '0',
-                backgroundColor: getPainLevelColor(value),
-                opacity: 0.7
-              }"
-              :title="`${index + 1}分钟前：${value}`"
-            >
-              <span class="bar-value">{{ value.toFixed(1) }}</span>
+          <div class="stat-cards">
+            <div class="stat-card">
+              <span class="stat-label">总监测人数</span>
+              <span class="stat-value">{{ patientList.length }}</span>
             </div>
-            
-            <!-- 趋势线（连接柱状图顶部中点） -->
-            <svg class="trend-line" width="100%" height="100%" style="position: absolute; top: 0; left: 0; z-index: 3;">
-              <polyline 
-                :points="getTrendLinePoints(p.painHistory)"
-                fill="none" 
-                stroke="#007AFF" 
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
+            <div class="stat-card">
+              <span class="stat-label">在线监测</span>
+              <span class="stat-value green">{{ onlineCount }}</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">异常警报</span>
+              <span class="stat-value red">{{ severeCount }}</span>
+            </div>
           </div>
+        </section>
 
-          <!-- 历史数据详情 -->
-          <div class="history-data">
-            <span class="data-item" v-for="(value, index) in p.painHistory" :key="index">
-              {{ index + 1 }}分钟前：{{ value }}
-            </span>
+        <!-- 功能操作区 -->
+        <section class="action-bar">
+          <div class="tabs">
+            <button 
+              v-for="opt in filterOptions" 
+              :key="opt.key"
+              :class="{ active: activeFilter === opt.key }"
+              @click="activeFilter = opt.key"
+            >
+              {{ opt.label }}
+            </button>
           </div>
-        </div>
+          <button class="primary-btn" @click="currentTab = 'patients'">
+            <i></i> 病人信息
+          </button>
+        </section>
+
+        <!-- 患者列表（列表模式） -->
+        <section class="data-table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>患者姓名</th>
+                <th>监测状态</th>
+                <th>当前疼痛指数</th>
+                <th>最后更新时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="p in filteredPatientList" :key="p.id">
+                <td class="font-bold">{{ p.name }}</td>
+                <td>
+                  <span :class="['tag', p.online ? 'tag-success' : 'tag-gray']">
+                    {{ p.online ? 'SUCCESS' : 'OFFLINE' }}
+                  </span>
+                </td>
+                <td>
+                  <span :class="['pain-badge', getPainLevelClass(p.lastPainLevel)]">
+                    {{ p.lastPainLevel }}
+                  </span>
+                </td>
+                <td class="text-secondary">{{ p.updateTime }}</td>
+                <td>
+                  <div class="table-actions">
+                    <button class="text-btn" @click="togglePainHistory(p.id)">趋势</button>
+                    <button class="text-btn red" @click="handleDeleteUser(p.name)">删除</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          
+          <!-- 暂无数据提示 -->
+          <div v-if="filteredPatientList.length === 0" class="empty-state">
+            暂无匹配的监测数据
+          </div>
+        </section>
+      </section>
+
+
+<!-- 病例管理视图 -->
+<section v-else-if="currentTab === 'patients'" class="patients-view">
+  <div class="breadcrumb">病人管理 > 病例列表</div>
+  <div class="page-header">
+    <h2 class="page-title">病人管理</h2>
+    <button class="add-case-btn" @click="handleSimpleAdd">
+      <i class="fa fa-plus"></i> 新建病例
+    </button>
+  </div>
+
+  <!-- 搜索筛选卡片 -->
+  <div class="search-filter-card">
+    <div class="search-row">
+      <div class="input-group">
+        <i class="fa fa-search"></i>
+        <input type="text" placeholder="搜索病例编号、姓名..." class="filter-input" />
+      </div> 
+      <div class="button-group">
+        <button class="search-btn">查询</button>
+        <button class="reset-btn">重置</button>
       </div>
     </div>
+  </div>
 
-    <!-- 退出按钮 -->
-    <div class="btn-group">
-      <button @click="logout" class="logout-btn">退出登录</button>
-    </div>
+  <!-- 优化的表格 -->
+  <div class="table-card">
+    <table class="case-table">
+      <thead>
+        <tr>
+          <th>患者姓名</th>
+          <th>监测状态</th>
+          <th>最后更新</th>
+          <th style="text-align: right;">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <template v-for="p in patientList" :key="p.id">
+          <!-- 主信息行：点击整行触发详情展示 -->
+          <tr class="case-row" :class="{ 'is-active': isShowHistory[p.id] }" @click="togglePainHistory(p.id)">
+            <td class="patient-name-cell">
+              <span>{{ p.name }}</span>
+            </td>
+            <td>
+              <span :class="['status-tag', p.online ? 'online' : 'offline']">
+                {{ p.online ? '正在监测' : '已离线' }}
+              </span>
+            </td>
+            <td class="text-time">{{ p.updateTime }}</td>
+            <td class="action-cell">
+              <div class="op-wrapper">
+                <!-- .stop 阻止冒泡，防止触发整行的点击展开事件 -->
+                <button class="btn-text-danger" @click.stop="handleDeleteUser(p.name)">删除</button>
+                <div class="divider"></div>
+                <div class="detail-trigger">
+                  <span class="view-detail">{{ isShowHistory[p.id] ? '收起详情' : '查看详情' }}</span>
+                  <i class="fa fa-chevron-right expand-icon" :class="{ 'rotated': isShowHistory[p.id] }"></i>
+                </div>
+              </div>
+            </td>
+          </tr>
+
+          <!-- 疼痛趋势折叠层 -->
+          <tr v-if="isShowHistory[p.id]" class="detail-row">
+            <td colspan="4">
+              <div class="detail-container">
+                <div class="chart-header">
+                  <i class="fa fa-line-chart"></i> 疼痛水平趋势 (实时监测)
+                </div>
+                <div class="pain-line-chart-wrapper">
+                  <canvas :id="'painChart-' + p.id"></canvas>
+                </div>
+              </div>
+            </td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </div>
+</section>
+        
+<section v-else-if="currentTab === 'accounts'" class="accounts-view">
+  
+  <div class="breadcrumb">系统管理 > 账户设置</div>
+  <div class="page-header">
+    <h2 class="page-title">账户管理</h2>
+    <button class="add-case-btn" @click="handleBatchAssign">
+      <i class="fa fa-user-plus"></i> 权限分配
+    </button>
+  </div>
+
+  <div class="table-card">
+    <table class="case-table">
+      <thead>
+        <tr>
+          <th>用户信息</th>
+          <th>详细内容 (职务/科室)</th>
+          <th>账号类型</th>
+          <th style="text-align: right;">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="item in accountList" :key="item.id" class="case-row">
+          
+          <td>
+            <strong>{{ item.realName }}</strong>
+            <div style="font-size: 12px; color: #999;">ID: {{ item.id }}</div>
+          </td>
+
+          <td>
+            <div v-if="item.role === 'doctor'">
+              {{ item.dept || '内科' }} - {{ item.title || '主治医师' }}
+            </div>
+            <div v-else>
+              系统运维管理岗
+            </div>
+          </td>
+
+          <td>
+            <span :class="['status-tag', item.role === 'admin' ? 'online' : 'offline']">
+              {{ item.role === 'admin' ? '管理端' : '用户端(医生)' }}
+            </span>
+          </td>
+
+          <td class="action-cell">
+            <div class="op-wrapper" style="justify-content: flex-end;">
+              <button class="btn-text-primary" @click="handleEdit(item)">分配页面</button>
+              <button class="btn-text-primary" style="color: #ff4d4f" @click="handleDelete(item)">删除</button>
+            </div>
+          </td>
+        </tr>
+
+        <tr v-if="!accountList || accountList.length === 0">
+          <td colspan="4" style="text-align: center; padding: 40px; color: #999;">
+            暂无账号数据，请先同步或添加账号
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+
+
+
+      </div>
+    </main>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, computed, reactive } from 'vue'
+import { ref, computed, onMounted, reactive, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
-import { useUserStore } from '@/stores/user' 
-
-// 初始化核心对象
-const router = useRouter()
-const userStore = useUserStore()
-
-// 核心状态
-const patientList = ref([])
-const isLoading = ref(false)
-const activeFilter = ref('all')
-const isShowHistory = reactive({})
+import Chart from 'chart.js/auto';
 
 /**
- * 自定义Toast提示
+ * 自定义Toast提示 
  */
 const showToast = (options) => {
   const toast = document.createElement('div')
   toast.style.cssText = `
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    padding: 8px 16px;
-    background: rgba(0,0,0,0.7);
-    color: #fff;
-    border-radius: 4px;
-    font-size: 14px;
-    z-index: 9999;
-    pointer-events: none;
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    padding: 8px 16px; background: rgba(0,0,0,0.7); color: #fff;
+    border-radius: 4px; font-size: 14px; z-index: 9999;
   `
   toast.textContent = options.title || '提示'
   document.body.appendChild(toast)
-  setTimeout(() => document.body.removeChild(toast), options.duration || 2000)
+  setTimeout(() => document.body.removeChild(toast), 2000)
 }
 
 /**
- * 自定义Modal弹窗
+ * 自定义Modal确认弹窗
  */
 const showModal = (options) => {
   return new Promise((resolve) => {
+    // 使用浏览器原生的 confirm，简单直接
     const result = confirm(`${options.title}\n${options.content}`)
     resolve({ confirm: result, cancel: !result })
   })
 }
 
-/**
- * 获取患者列表数据
- */
-const fetchPatients = async () => {
-  try {
-    isLoading.value = true
-    await new Promise(resolve => setTimeout(resolve, 800))
-    
-    // 模拟患者数据
-    patientList.value = [
+
+const router = useRouter()
+const currentTab = ref('dashboard')
+const activeFilter = ref('all')
+const patientList = ref([])
+
+const menuItems = [
+  { id: 'dashboard', name: '工作台', icon: 'fa-th-large' },
+  { id: 'patients', name: '病人管理', icon: 'fa-user-md' },
+  { id: 'accounts', name: '账户管理', icon: 'fa-user-circle-o' }
+]
+
+// 定义控制图表展开的变量
+const isShowHistory = reactive({})
+
+// 点击菜单时切换页面的函数
+const switchTab = (tabId) => {
+  currentTab.value = tabId
+}
+
+const filterOptions = [
+  { key: 'all', label: '全部患者' },
+  { key: 'mild', label: '轻度 (0-3)' },
+  { key: 'moderate', label: '中度 (3-7)' },
+  { key: 'severe', label: '重度 (≥7)' }
+]
+
+const currentDate = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
+
+// 计算属性
+const onlineCount = computed(() => patientList.value.filter(p => p.online).length)
+const severeCount = computed(() => patientList.value.filter(p => p.lastPainLevel >= 7).length)
+
+// 筛选逻辑
+const filteredPatientList = computed(() => {
+  if (!patientList.value) return []
+  switch (activeFilter.value) {
+    case 'mild':
+      return patientList.value.filter(p => p.lastPainLevel >= 0 && p.lastPainLevel < 3)
+    case 'moderate':
+      return patientList.value.filter(p => p.lastPainLevel >= 3 && p.lastPainLevel < 7)
+    case 'severe':
+      return patientList.value.filter(p => p.lastPainLevel >= 7)
+    default:
+      return patientList.value
+  }
+})
+
+// 模拟加载数据 (保持原有逻辑)
+onMounted(() => {
+  patientList.value = [
       { 
         id: '001', 
         name: 'patient001', 
@@ -230,340 +389,612 @@ const fetchPatients = async () => {
         painHistory: [6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 8.3, 8.5, 8.4, 8.5]
       }
     ]
-
-    // 初始化展开状态
-    patientList.value.forEach(p => {
-      isShowHistory[p.id] = false
-    })
-  } catch (err) {
-    console.error('获取患者列表失败:', err)
-    showToast({
-      title: '数据加载失败',
-      icon: 'none',
-      duration: 2000
-    })
-    patientList.value = []
-  } finally {
-    isLoading.value = false
-  }
-}
-
-// 页面挂载时加载数据
-onMounted(() => {
-  fetchPatients()
 })
 
-// 筛选逻辑
-const filteredPatientList = computed(() => {
-  if (!patientList.value) return []
-  switch (activeFilter.value) {
-    case 'mild':
-      return patientList.value.filter(p => p.lastPainLevel >= 0 && p.lastPainLevel < 3)
-    case 'moderate':
-      return patientList.value.filter(p => p.lastPainLevel >= 3 && p.lastPainLevel < 7)
-    case 'severe':
-      return patientList.value.filter(p => p.lastPainLevel >= 7)
-    default:
-      return patientList.value
+
+const getPainLevelClass = (level) => level >= 7 ? 'level-high' : (level >= 3 ? 'level-mid' : 'level-low')
+
+const logout = () => { if(confirm('确定退出系统？')) router.push('/') }
+
+// 存储每个患者的图表实例，防止重复创建
+const chartInstances = {};
+
+const togglePainHistory = async (id) => {
+  // 切换显示状态
+  isShowHistory[id] = !isShowHistory[id];
+
+  if (isShowHistory[id]) {
+    // 等待 Vue 渲染出 Canvas 元素
+    await nextTick();
+    
+    const patient = patientList.value.find(p => p.id === id);
+    const ctx = document.getElementById(`painChart-${id}`).getContext('2d');
+
+    // 如果已有实例则销毁，确保重绘
+    if (chartInstances[id]) {
+      chartInstances[id].destroy();
+    }
+
+    // 初始化折线图
+    chartInstances[id] = new Chart(ctx, {
+      type: 'line',
+      data: {
+        // 横坐标设为时间点（最近10次记录）
+        labels: ['10m', '9m', '8m', '7m', '6m', '5m', '4m', '3m', '2m', '1m'],
+        datasets: [{
+          label: '疼痛指数',
+          data: patient.painHistory, // 纵坐标数据
+          borderColor: getPainLevelColor(patient.lastPainLevel),
+          backgroundColor: 'rgba(0, 82, 217, 0.05)',
+          borderWidth: 2,
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          fill: true,
+          tension: 0.4 // 使线条圆滑
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false } // 隐藏顶部图例
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            max: 10, // 疼痛指数最高为 10
+            ticks: { stepSize: 2 }
+          },
+          x: {
+            grid: { display: false }
+          }
+        }
+      }
+    });
   }
-})
+};
 
-// 切换筛选
-const changeFilter = (type) => {
-  activeFilter.value = type
-}
-
-// 展开/收起疼痛历史
-const togglePainHistory = (patientId) => {
-  isShowHistory[patientId] = !isShowHistory[patientId]
-}
-
-// 疼痛等级样式/颜色映射
-const getPainLevelClass = (level) => {
-  if (level < 3) return 'mild'
-  if (level < 7) return 'moderate'
-  return 'severe'
-}
-
+// 辅助函数：根据最后一次疼痛等级获取颜色
 const getPainLevelColor = (level) => {
-  if (level < 3) return '#4CAF50'
-  if (level < 7) return '#FFC107'
-  return '#F44336'
-}
+  if (level >= 7) return '#ef4444'; // 重度
+  if (level >= 3) return '#f59e0b'; // 中度
+  return '#10b981'; // 轻微
+};
 
-// 计算趋势线点坐标
-const getTrendLinePoints = (painHistory) => {
-  if (!painHistory || painHistory.length === 0) return ''
-  
-  const points = painHistory.map((value, index) => {
-    // x坐标：每个柱状图的中心点 (index * 10% + 5%)
-    // y坐标：从底部到顶部的距离 (100% - value/10*100%)
-    const x = index * 10 + 5
-    const y = 100 - (value / 10 * 100)
-    return `${x}%,${y}%`
-  })
-  
-  return points.join(' ')
-}
 
-// 刷新列表
-const refreshList = () => {
-  fetchPatients()
-}
-
-// 退出登录
-const logout = async () => {
+// ... 其余逻辑（handleDeleteUser, handleSimpleAdd）
+// 删除用户逻辑
+const handleDeleteUser = async (targetUsername) => {
   const res = await showModal({
-    title: '确认退出',
-    content: '退出后将断开监测连接'
+    title: '确认删除',
+    content: `确定要删除用户 "${targetUsername}" 吗？此操作不可撤销。`
   })
+
   if (res.confirm) {
-    userStore.logout()
-    router.push('/')
+    try {
+      const response = await fetch('http://127.0.0.1:5000/api/auth/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          current_user: 'admin', // 根据要求固定为 admin 或从 store 获取
+          username: targetUsername
+        })
+      })
+
+      if (response.ok) {
+        showToast({ title: '删除成功' })
+        patientList.value = patientList.value.filter(p => p.name !== targetUsername)
+      } else {
+        throw new Error('删除失败')
+      }
+    } catch (error) {
+      showToast({ title: '网络错误或后端异常' })
+    }
   }
 }
+
+
+
+// --- 账户管理相关逻辑开始 ---
+
+// 1. 定义账号列表数据
+const accountList = ref([
+  {
+    id: '1001',
+    realName: '王建国',
+    role: 'doctor',      // 用户端(医生)
+    dept: '神经内科',
+    title: '主任医师'
+  },
+  {
+    id: '1002',
+    realName: '林管理员',
+    role: 'admin',       // 管理端
+    dept: '信息科',
+    title: '高级运维'
+  },
+  {
+    id: '1003',
+    realName: '张美丽',
+    role: 'doctor',      // 用户端(医生)
+    dept: '康复中心',
+    title: '主治医师'
+  }
+])
+
+// 2. 分配页面/权限逻辑
+const handleEdit = (item) => {
+  const roleText = item.role === 'admin' ? '管理端' : '用户端(医生)';
+  alert(`正在为 [${item.realName}] 配置权限\n当前角色为: ${roleText}\n后续可在此处通过 API 修改角色并重新分配入口页面。`);
+}
+
+// 3. 删除账号逻辑
+const handleDelete = async (item) => {
+  const res = await showModal({
+    title: '确认删除账号',
+    content: `确定要删除账号 "${item.realName}" 吗？此操作不可恢复。`
+  })
+  
+  if (res.confirm) {
+    accountList.value = accountList.value.filter(u => u.id !== item.id)
+    showToast({ title: '账号已移除' })
+  }
+}
+
+// 4. 顶部批量分配按钮
+const handleBatchAssign = () => {
+  showToast({ title: '进入批量分配模式' })
+}
+
+// --- 账户管理相关逻辑结束 ---
+
+
+
+
 </script>
 
 <style scoped>
-/* 基础样式（不变） */
-.server-dashboard {
-  min-height: 100vh;
-  background-color: #F5F7FA;
-  padding: 0 20px;
+/* 基础布局 */
+.server-layout {
+  display: flex;
+  height: 100vh;
+  background-color: #f8fafc;
+  color: #1e293b;
+  font-family: 'Inter', -apple-system, sans-serif;
+}
+
+/* 侧边栏 */
+.sidebar {
+  width: 240px;
+  background: #fff;
+  border-right: 1px solid #e2e8f0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  box-sizing: border-box;
+  padding: 1.5rem 0;
+  z-index: 99; 
 }
-
-.header {
+.logo {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 20px 0;
-  border-bottom: 1px solid #EEEEEE;
-  margin-bottom: 20px;
-}
-
-.title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #1A1A1A;
-}
-
-.refresh-btn {
-  padding: 8px 16px;
-  background-color: #007AFF;
-  color: #FFFFFF;
-  border: none;
-  border-radius: 20px;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.refresh-btn:hover {
-  background-color: #0066cc;
-}
-
-.filter-group {
-  display: flex;
-  flex-wrap: wrap;
+  padding: 0 1.5rem 2rem;
   gap: 10px;
-  margin-bottom: 20px;
 }
-
-.filter-btn {
-  padding: 10px 15px;
-  background-color: #F5F5F5;
-  color: #666;
-  border: none;
-  border-radius: 20px;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 0.2s;
+.logo-icon {
+  background: #0052D9;
+  color: white;
+  width: 32px; height: 32px;
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: bold;
 }
+.logo-text { font-size: 1.25rem; font-weight: 700; color: #0052D9; }
 
-.filter-btn.active {
-  background-color: #007AFF;
-  color: #FFFFFF;
-}
-
-.loading, .empty {
+.nav-menu { flex: 1; }
+.nav-item {
+  padding: 0.8rem 1.5rem;
   display: flex;
-  justify-content: center;
   align-items: center;
-  height: 200px;
-  font-size: 14px;
-  color: #666666;
+  gap: 12px;
+  cursor: pointer;
+  color: #64748b;
+  transition: 0.2s;
+}
+.nav-item:hover { background: #f1f5f9; color: #0052D9; }
+.nav-item.active {
+  background: #eff6ff;
+  color: #0052D9;
+  border-right: 3px solid #0052D9;
+  font-weight: 600;
 }
 
-.patient-list {
+.sidebar-footer {
+  padding: 1rem 1.5rem;
+  border-top: 1px solid #f1f5f9;
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+/* 主内容区 */
+.main-content {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 15px;
-  flex: 1;
-  margin-bottom: 20px;
-}
-
-.patient-card {
-  background-color: #FFFFFF;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
   overflow: hidden;
 }
 
-.patient-header {
+.top-header {
+  height: 64px;
+  background: #fff;
+  border-bottom: 1px solid #e2e8f0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px;
-  cursor: pointer;
+  padding: 0 2rem;
 }
 
-.name-status {
+.search-bar {
+  background: #f1f5f9;
+  padding: 0.5rem 1rem;
+  border-radius: 20px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  width: 300px;
+}
+.search-bar input {
+  background: transparent;
+  border: none;
+  margin-left: 8px;
+  outline: none;
+  font-size: 0.9rem;
 }
 
-.patient-name {
-  font-size: 15px;
-  font-weight: 500;
-  color: #1A1A1A;
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.avatar {
+  width: 36px; height: 36px;
+  background: #0052D9;
+  color: white;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.75rem;
 }
 
-.patient-name.severe {
-  color: #F44336;
+.page-container {
+  padding: 2rem;
+  overflow-y: auto;
+  pointer-events: none; 
+}
+
+/* 统计卡片 */
+.stat-cards {
+  display: flex;
+  gap: 20px;
+  margin-top: 1.5rem;
+}
+.stat-card {
+  background: #fff;
+  padding: 1.5rem;
+  border-radius: 12px;
+  flex: 1;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+}
+.stat-label { color: #64748b; font-size: 0.875rem; }
+.stat-value { font-size: 1.75rem; font-weight: 700; margin-top: 0.5rem; }
+.stat-value.green { color: #10b981; }
+.stat-value.red { color: #ef4444; }
+
+/* 操作栏与表格 */
+.action-bar {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2.5rem;
+  align-items: center;
+}
+.tabs button {
+  background: transparent; border: none;
+  padding: 0.5rem 1rem;
+  color: #64748b;
+  cursor: pointer;
+}
+.tabs button.active {
+  color: #0052D9;
+  border-bottom: 2px solid #0052D9;
   font-weight: 600;
 }
 
-.status-tag {
-  padding: 4px 12px;
-  border-radius: 12px;
-  font-size: 10px;
+.primary-btn {
+  background: #0052D9;
+  color: white;
+  border: none;
+  padding: 0.6rem 1.2rem;
+  border-radius: 8px;
+  cursor: pointer;
 }
 
+.data-table-container {
+  background: #fff;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  margin-top: 1rem;
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.data-table th {
+  text-align: left;
+  padding: 1rem;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  color: #64748b;
+  font-weight: 500;
+}
+.data-table td {
+  padding: 1rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+/* 状态标签 */
+.tag {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.tag-success { background: #dcfce7; color: #166534; }
+.tag-gray { background: #f1f5f9; color: #475569; }
+
+.pain-badge {
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-weight: bold;
+}
+.level-high { background: #fee2e2; color: #991b1b; }
+.level-low { background: #f0fdf4; color: #166534; }
+
+.text-btn {
+  background: transparent; border: none;
+  color: #0052D9; cursor: pointer;
+  margin-right: 10px;
+}
+.text-btn.red { color: #ef4444; }
+
+/* 确保点击行时有反馈 */
+.clickable-row {
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.clickable-row:hover {
+  background-color: #f1f5f9;
+}
+
+/* 标题与头部 */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.page-title { font-size: 24px; color: #1e293b; margin: 0; }
+
+/* 搜索框美化 */
+.search-filter-card {
+  background: white;
+  padding: 16px 24px;
+  border-radius: 12px;
+  margin-bottom: 24px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+.input-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: #f1f5f9;
+  border-radius: 8px;
+  padding: 0 12px;
+  width: 260px;
+}
+.input-group i { color: #94a3b8; }
+.filter-input {
+  background: transparent;
+  border: none;
+  padding: 10px;
+  outline: none;
+  width: 100%;
+}
+
+.search-row {
+  display: flex;
+  align-items: center; /* 垂直居中对齐 */
+  gap: 16px; /* 输入框和按钮组之间的间距 */
+}
+
+.button-group {
+  display: flex;
+  gap: 8px; /* 查询和重置按钮之间的间距 */
+}
+
+
+/* 按钮样式 */
+.add-case-btn { background: #fff; border: 1px solid #e2e8f0; padding: 10px 20px; border-radius: 20px; cursor: pointer; font-weight: 500; transition: 0.2s; }
+.add-case-btn:hover { background: #f8fafc; border-color: #cbd5e0; } 
+/* 统一按钮高度，使其与输入框一致 */
+.search-btn, .reset-btn {
+  height: 38px;
+  padding: 0 20px;
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.search-btn {
+  background: #1e293b;
+  color: white;
+  border: none;
+}
+
+.reset-btn {
+  background: white;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+}
+
+
+/* 表格卡片化 */
+.table-card {
+  background: white;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  border: 1px solid #e2e8f0;
+}
+.case-table { width: 100%; border-collapse: collapse;  pointer-events: all; }
+.case-table th { background: #f8fafc; padding: 16px; text-align: left; color: #64748b; font-weight: 500; border-bottom: 1px solid #e2e8f0; }
+.case-table td { padding: 16px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+
+/* 状态标签 */
+.status-tag { padding: 4px 12px; border-radius: 6px; font-size: 13px; font-weight: 500; }
+.status-tag.online { background: #dcfce7; color: #166534; }
+.status-tag.offline { background: #f1f5f9; color: #64748b; }
+
+/* 操作列与箭头 */
+.action-cell { text-align: right; display: flex; align-items: center; justify-content: flex-end; gap: 15px; }
+.view-detail { color: #0052D9; font-weight: 500; cursor: pointer; }
+.btn-delete { background: transparent; border: none; color: #ef4444; cursor: pointer; }
+.expand-icon { color: #94a3b8; transition: transform 0.3s ease; font-size: 12px; }
+.expand-icon.rotated { transform: rotate(90deg); }
+
+/* 折叠区域内容 */
+.detail-container {
+  background: #f8fafc;
+  margin: 0 16px 16px;
+  padding: 20px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+.pain-chart-wrapper {
+  height: 100px;
+  margin-top: 15px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+.mini-bar { flex: 1; border-radius: 2px 2px 0 0; min-height: 4px; }
+
+.op-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.divider {
+  width: 1px;
+  height: 14px;
+  background: #e2e8f0;
+}
+
+/* 红色文本按钮样式 */
+.btn-text-danger {
+  background: transparent;
+  border: none;
+  color: #ef4444;
+  cursor: pointer;
+  padding: 4px 8px;
+  font-size: 14px;
+  border-radius: 4px;
+}
+.btn-text-danger:hover {
+  background: #fef2f2;
+}
+
+.detail-trigger {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  color: #0052D9;
+}
+
+.view-detail {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* 让姓名单元格更简洁 */
+.patient-name-cell {
+  color: #1e293b;
+  font-weight: 500;
+}
+
+/* 折线图 */
+.detail-container {
+  padding: 20px;
+  background: #fcfdfe;
+  border-radius: 8px;
+  margin: 10px;
+  border: 1px solid #edf2f7;
+}
+.chart-header {
+  font-size: 0.85rem;
+  color: #4a5568;
+  margin-bottom: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pain-line-chart-wrapper {
+  height: 200px; /* 设置折线图展示高度 */
+  width: 100%;
+  position: relative;
+}
+
+/* 账户管理视图特有样式 */
+.accounts-view {
+  animation: fadeIn 0.4s ease-out;
+}
+
+/* 复用病例管理的表格样式，并针对文字加粗 */
+.case-row td strong {
+  color: #1e293b;
+  font-weight: 600;
+}
+
+.btn-text-primary {
+  background: none;
+  border: none;
+  color: #0052D9;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.btn-text-primary:hover {
+  text-decoration: underline;
+}
+
+/* 状态标签的颜色补充 */
 .status-tag.online {
-  background-color: #E8F5E9;
-  color: #4CAF50;
+  background: #dcfce7;
+  color: #166534;
 }
 
 .status-tag.offline {
-  background-color: #F5F5F5;
-  color: #999999;
+  background: #f1f5f9;
+  color: #64748b;
 }
 
-.pain-current {
-  display: flex;
-  align-items: center;
-  gap: 5px;
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-.pain-label {
-  font-size: 12px;
-  color: #666666;
-}
-
-.pain-value {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.pain-value.mild { color: #4CAF50; }
-.pain-value.moderate { color: #FFC107; }
-.pain-value.severe { color: #F44336; }
-
-.pain-history {
-  padding: 0 20px 20px;
-  border-top: 1px solid #F0F0F0;
-}
-
-.history-title {
-  font-size: 12px;
-  color: #666;
-  display: block;
-  margin-bottom: 15px;
-}
-
-/* 关键修改：疼痛图表样式（柱状图） */
-.pain-chart {
-  position: relative;
-  height: 150px;
-  width: 100%;
-  background-color: #F9F9F9;
-  border-radius: 8px;
-  margin-bottom: 15px;
-  overflow: hidden;
-}
-
-/* 基准线 */
-.chart-base-line {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: 1px;
-  background-color: #E0E0E0;
-  z-index: 1;
-}
-
-/* 柱状条样式 */
-.chart-bar {
-  position: absolute;
-  z-index: 2;
-  border-radius: 4px 4px 0 0;
-  transition: height 0.3s ease, background-color 0.3s ease;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  min-height: 4px;
-}
-
-/* 柱状条数值标签 */
-.chart-bar .bar-value {
-  position: absolute;
-  top: -20px;
-  font-size: 10px;
-  color: #666;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.history-data {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.data-item {
-  font-size: 11px;
-  color: #999;
-  background-color: #F5F5F5;
-  padding: 5px 10px;
-  border-radius: 8px;
-}
-
-/* 退出按钮样式 */
-.btn-group {
-  margin: 20px 0;
-  display: flex;
-  justify-content: center;
-}
-
-.logout-btn {
-  padding: 10px 30px;
-  background: #f5f5f5 !important;
-  color: #666 !important;
-  border: none;
-  border-radius: 20px;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.logout-btn:hover {
-  background: #e5e5e5 !important;
-}
 </style>
