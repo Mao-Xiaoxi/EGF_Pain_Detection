@@ -20,6 +20,7 @@ def get_detection_history(current_user):
     for r in records:
         result.append({
             "id": r.id,
+            "patient_id": r.patient_id,
             "detect_results": r.detect_results,
             "detect_time": r.detect_time.strftime("%Y-%m-%d %H:%M:%S"),
             "medical_advice": r.medical_advice
@@ -27,9 +28,52 @@ def get_detection_history(current_user):
 
     return jsonify(code=200, data=result)
 
-# ------------------------------
+# 测试接口
+@client_bp.route('/test/save_detection', methods=['POST'])
+@token_required 
+def test_save_detection(current_user):
+    """
+    测试接口：仅测试检测记录提交到数据库
+    不传文件、不调用AI，直接模拟数据入库
+    """
+    try:
+        pain_level = 3.5        
+        prob = [0.1, 0.3, 0.6]    
+        detect_results = [float(pain_level)]
+
+        record = DetectionRecord(
+            user_id=current_user.id,
+            patient_id='李四',
+            detect_results=detect_results,
+            medical_advice=f"[测试数据] 疼痛等级: {pain_level}",
+            detect_time=datetime.utcnow()
+        )
+
+        db.session.add(record)
+        db.session.commit()
+
+        return jsonify(
+            code=200,
+            msg="✅ 测试接口：数据库保存成功",
+            data={
+                "user_id": current_user.id,
+                "pain_level": pain_level,
+                "prob": prob,
+                "record_id": record.id,
+                "test_mode": True
+            }
+        )
+
+    except Exception as e:
+        # 出错回滚
+        db.session.rollback()
+        return jsonify(
+            code=500,
+            msg="❌ 测试接口：数据库保存失败",
+            error=str(e)
+        ), 500
+
 # 2. 上传文件 → AI推理 → 保存结果到数据库
-# ------------------------------
 @client_bp.route('/detection/infer', methods=['POST'])
 @token_required  # 必须登录
 def detect_and_save(current_user):
@@ -39,6 +83,8 @@ def detect_and_save(current_user):
         ecg = request.files.get('ecg')
         gsr = request.files.get('gsr')
         fusion_method = request.form.get('fusion_method', 'average')
+
+        patient_id = video.filename
 
         if not video or not ecg or not gsr:
             return jsonify(code=400, msg="请上传 video/ecg/gsr 文件"), 400
@@ -67,12 +113,12 @@ def detect_and_save(current_user):
         pain_level = ai_result.get('pain_level', 0)
         prob = ai_result.get('prob', [])
 
-        # 把 pain_level 作为检测结果存入数组（你要的数组格式）
         detect_results = [float(pain_level)]
 
         # 4. 存入数据库
         record = DetectionRecord(
             user_id=current_user.id,
+            patient_id=patient_id,
             detect_results=detect_results,
             medical_advice=f"疼痛等级: {pain_level}",
             detect_time=datetime.utcnow()

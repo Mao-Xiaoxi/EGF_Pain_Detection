@@ -11,7 +11,7 @@ admin_bp = Blueprint('admin', __name__, url_prefix='/api/admin')
 @admin_bp.route('/users', methods=['GET'])
 @admin_required  # <-- 加这里
 def get_all_users():
-    users = User.query.all()
+    users = User.query.all() 
     result = []
     
     for user in users:
@@ -61,9 +61,6 @@ def delete_user(user_id):
     return jsonify(code=200, msg="用户删除成功")
 
 # ------------------------------
-# 3. 删除用户
-# ------------------------------
-# ------------------------------
 # 4. 管理员创建新用户（可分配角色）
 # ------------------------------
 @admin_bp.route('/user/create', methods=['POST'])
@@ -103,3 +100,19 @@ def create_user():
             "role": new_user.role
         }
     ), 200
+
+# ------------------------------
+# 5. 管理员查询所有 patient_id（去重）
+# ------------------------------
+@admin_bp.route('/patients', methods=['GET'])
+@admin_required
+def get_all_patients():
+    from ..models.user_model import DetectionRecord
+    
+    records = db.session.query(DetectionRecord.patient_id).distinct().all()
+    patient_list = [item[0] for item in records]
+    
+    return jsonify(
+        code=200,
+        data=patient_list
+    )
