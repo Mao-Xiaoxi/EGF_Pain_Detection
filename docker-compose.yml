@@ -111,12 +111,12 @@ services:
     # 开发环境使用标准输出便于调试
     tty: true
     stdin_open: true
-#    healthcheck:
-#      test: ["CMD", "curl", "-f", "http://localhost:5001/ai/health"]
-#      interval: 30s
-#      timeout: 10s
-#      retries: 3
-#      start_period: 40s
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request, json; r = urllib.request.urlopen('http://localhost:5001/ai/health'); d = json.loads(r.read()); assert d['status'] == 'healthy' and d['model_loaded'] == True\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
 
 # 定义命名卷
 volumes:

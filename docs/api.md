@@ -1,7 +1,3 @@
-以下是根据你提供的原始内容，重新整理、规范后的 API 接口文档。主要调整了标题层级、表格格式、代码块语言标注、错误说明结构，并去除了多余字符与非正式用语。
-
----
-
 # 医疗系统后端 API 接口文档
 
 **文档版本**：1.0  
@@ -13,29 +9,18 @@
 
 ## 目录
 
-- [1. 姿态检测器](#1-姿态检测器)
-- [2. 认证授权接口（backend）](#2-认证授权接口backend)
-- [3. AI服务接口（ai_service）](#3-ai服务接口ai_service)
-- [4. 管理员后台接口](#4-管理员后台接口)
+- [1. 认证授权接口（backend）](#1-认证授权接口backend)
+- [2. AI服务接口（ai_service）](#2-ai服务接口ai_service)
+- [3. 管理员后台接口](#3-管理员后台接口)
 
 ---
 
-## 1. 姿态检测器
-
-| 项目 | 说明                       |
-| ---- | -------------------------- |
-| 类名 | `posedetector`             |
-| 输入 | 图片                       |
-| 输出 | 推理结果（具体结构未定义） |
-
----
-
-## 2. 认证授权接口（backend）
+## 1. 认证授权接口（backend）
 
 **基础路径**：`/api/auth`  
 **黑名单机制**：登出后令牌立即失效，无法复用
 
-### 2.1 用户登录
+### 1.1 用户登录
 
 - **接口地址**：`POST /api/auth/login`
 - **接口说明**：用户账号密码登录，返回双令牌（访问令牌 + 刷新令牌）
@@ -80,7 +65,7 @@
 
 ---
 
-### 2.2 用户注册
+### 1.2 用户注册
 
 - **接口地址**：`POST /api/auth/register`
 - **接口说明**：注册普通患者账号，默认角色为 `client`
@@ -124,7 +109,7 @@
 
 ---
 
-### 2.3 刷新访问令牌
+### 1.3 刷新访问令牌
 
 - **接口地址**：`POST /api/auth/refresh`
 - **接口说明**：`access_token` 过期后，使用 `refresh_token` 刷新，无需重新登录
@@ -155,7 +140,7 @@ Authorization: Bearer {refresh_token}
 
 ---
 
-### 2.4 用户登出
+### 1.4 用户登出
 
 - **接口地址**：`POST /api/auth/logout`
 - **接口说明**：将当前令牌加入黑名单，登出后立即失效
@@ -186,7 +171,7 @@ Authorization: Bearer {access_token}
 
 ---
 
-### 2.5 管理员删除用户
+### 1.5 管理员删除用户
 
 - **接口地址**：`POST /api/auth/delete`
 - **接口说明**：仅管理员可删除普通用户，禁止删除管理员账号
@@ -232,7 +217,7 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 2.6 公共错误说明
+### 1.6 公共错误说明
 
 | 响应信息                 | 含义                      |
 | ------------------------ | ------------------------- |
@@ -242,15 +227,15 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-## 3. AI服务接口（ai_service）
+## 2. AI服务接口（ai_service）
 
 **基础路径**：`/ai`  
 **权限要求**：所有接口均为公开，无需认证
 
-### 3.1 健康检查
+### 2.1 健康检查
 
 - **接口地址**：`GET /ai/health`
-- **接口说明**：检查AI服务是否正常运行
+- **接口说明**：使用随机向量调用模型推理，验证模型是否正常工作并已成功加载
 
 #### 请求参数
 
@@ -260,13 +245,31 @@ Authorization: Bearer {admin_access_token}
 
 ```json
 {
-    "status": "healthy"
+    "status": "healthy",
+    "model_loaded": true,
+    "test_result": 2
+}
+```
+
+| 字段 | 类型 | 说明 |
+| ---- | ---- | ---- |
+| status | string | 健康状态，`healthy` 表示正常 |
+| model_loaded | boolean | 模型是否成功加载 |
+| test_result | int | 随机数据的测试预测结果（0-4） |
+
+#### 失败响应 (500)
+
+```json
+{
+    "status": "unhealthy",
+    "model_loaded": false,
+    "error": "错误信息"
 }
 ```
 
 ---
 
-### 3.2 获取模型列表
+### 2.2 获取模型列表
 
 - **接口地址**：`GET /ai/models`
 - **接口说明**：获取AI服务可用的模型列表
@@ -285,21 +288,19 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 3.3 推理（路径方式）
-
-> **注意**：暂时不使用路径方式推理，以下文档仅作结构参考。
+### 2.3 推理（路径方式）
 
 - **接口地址**：`POST /ai/infer`
-- **接口说明**：通过文件路径进行疼痛预测推理
+- **接口说明**：通过服务器上的文件路径进行多模态疼痛预测推理
 
 #### 请求参数
 
 | 参数名          | 类型   | 必填 | 说明                                                         |
 | --------------- | ------ | ---- | ------------------------------------------------------------ |
 | file_path       | object | 是   | 文件路径对象                                                 |
-| file_path.video | string | 是   | 视频文件路径                                                 |
-| file_path.ecg   | string | 是   | ECG文件路径                                                  |
-| file_path.gsr   | string | 是   | GSR文件路径                                                  |
+| file_path.video | string | 是   | 视频文件路径（mp4）                                          |
+| file_path.ecg   | string | 是   | ECG信号文件路径（csv，制表符分隔）                           |
+| file_path.gsr   | string | 是   | GSR信号文件路径（csv，制表符分隔）                           |
 | fusion_method   | string | 是   | 融合方法，可选 `average`（平均）、`weighted`（加权）、`vote`（投票） |
 
 #### 请求示例
@@ -307,9 +308,9 @@ Authorization: Bearer {admin_access_token}
 ```json
 {
     "file_path": {
-        "video": "path/to/video.mp4",
-        "ecg": "path/to/ecg.csv",
-        "gsr": "path/to/gsr.csv"
+        "video": "/data/video.mp4",
+        "ecg": "/data/ecg.csv",
+        "gsr": "/data/gsr.csv"
     },
     "fusion_method": "average"
 }
@@ -320,9 +321,35 @@ Authorization: Bearer {admin_access_token}
 ```json
 {
     "pain_level": 2,
-    "prob": [0.1, 0.2, 0.5, 0.15, 0.05]
+    "prob": [0.05, 0.15, 0.60, 0.15, 0.05],
+    "fusion_method": "average",
+    "details": {
+        "ecg": {
+            "pain_level": 2,
+            "prob": [0.04, 0.12, 0.65, 0.14, 0.05]
+        },
+        "gsr": {
+            "pain_level": 1,
+            "prob": [0.08, 0.42, 0.35, 0.10, 0.05]
+        },
+        "facial": {
+            "pain_level": 3,
+            "prob": [0.03, 0.08, 0.20, 0.55, 0.14]
+        }
+    }
 }
 ```
+
+| 字段 | 类型 | 说明 |
+| ---- | ---- | ---- |
+| pain_level | int | 融合后的最终疼痛等级（0-4） |
+| prob | float[] | 融合后的各类别概率分布，长度为5，总和为1 |
+| fusion_method | string | 本次使用的融合方法 |
+| details.ecg | object | ECG模型单独预测结果 |
+| details.gsr | object | GSR模型单独预测结果 |
+| details.facial | object | 面部视频模型单独预测结果 |
+
+> **疼痛等级说明**：0=无疼痛，1=轻度疼痛，2=中度疼痛，3=重度疼痛，4=剧烈疼痛
 
 #### 失败响应
 
@@ -333,28 +360,23 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 3.4 推理（上传方式）
+### 2.4 推理（上传方式）
 
 - **接口地址**：`POST /ai/infer-upload`
-- **接口说明**：通过文件上传进行疼痛预测推理（推荐使用）
+- **接口说明**：通过文件上传进行多模态疼痛预测推理（推荐使用）
 
 #### 请求参数（multipart/form-data）
 
-| 参数名        | 类型   | 必填 | 说明                                                         |
-| ------------- | ------ | ---- | ------------------------------------------------------------ |
-| video         | file   | 是   | 视频文件                                                     |
-| ecg           | file   | 是   | ECG文件                                                      |
-| gsr           | file   | 是   | GSR文件                                                      |
-| fusion_method | string | 是   | 融合方法，可选 `average`（平均）、`weighted`（加权）、`vote`（投票） |
+| 参数名        | 类型   | 必填 | 说明                                              |
+| ------------- | ------ | ---- |-------------------------------------------------|
+| video         | file   | 是   | 视频文件（mp4）                                   |
+| ecg           | file   | 是   | ECG信号文件（csv，制表符分隔）                    |
+| gsr           | file   | 是   | GSR信号文件（csv，制表符分隔）                    |
+| fusion_method | string | 是   | 融合方法，可选 `average`、`weighted`、`vote`      |
 
 #### 成功响应 (200)
 
-```json
-{
-    "pain_level": 2,
-    "prob": [0.1, 0.2, 0.5, 0.15, 0.05]
-}
-```
+响应格式与 2.3 节相同，包含 `pain_level`、`prob`、`fusion_method` 和 `details` 字段。
 
 #### 失败响应
 
@@ -366,12 +388,22 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-## 4. 管理员后台接口
+### 2.5 融合方法说明
+
+| 方法      | 描述                                       |
+| --------- | ------------------------------------------ |
+| average   | 三个模型预测概率取算术平均                 |
+| weighted  | 加权平均（默认权重各 1/3）                 |
+| vote      | 多数投票，选择出现次数最多的疼痛等级       |
+
+---
+
+## 3. 管理员后台接口
 
 **基础路径**：`/api/admin`  
 **权限要求**：所有接口必须携带有效管理员 `access_token`（`Authorization: Bearer {管理员登录Token}`）
 
-### 4.1 获取用户列表
+### 3.1 获取用户列表
 
 - **请求方式**：`GET`
 - **接口地址**：`/api/admin/users`
@@ -400,7 +432,7 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 4.2 创建用户（可分配角色）
+### 3.2 创建用户（可分配角色）
 
 - **请求方式**：`POST`
 - **接口地址**：`/api/admin/user/create`
@@ -440,7 +472,7 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 4.3 修改用户角色
+### 3.3 修改用户角色
 
 - **请求方式**：`POST`
 - **接口地址**：`/api/admin/user/change-role/{user_id}`
@@ -477,7 +509,7 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 4.4 删除用户
+### 3.4 删除用户
 
 - **请求方式**：`DELETE`
 - **接口地址**：`/api/admin/user/delete/{user_id}`
@@ -506,7 +538,7 @@ Authorization: Bearer {admin_access_token}
 
 ---
 
-### 4.5 获取所有不重复患者 ID 列表
+### 3.5 获取所有不重复患者 ID 列表
 
 - **请求方式**：`GET`
 - **接口地址**：`/api/admin/patients`
@@ -522,7 +554,7 @@ Authorization: Bearer {admin_access_token}
 }
 ```
 
-### 4.6 通用状态码说明（管理员接口）
+### 3.6 通用状态码说明（管理员接口）
 
 | code | 说明                      |
 | ---- | ------------------------- |
@@ -532,7 +564,3 @@ Authorization: Bearer {admin_access_token}
 | 403  | 无管理员权限              |
 | 404  | 用户不存在 / 接口路径错误 |
 | 409  | 用户名已存在              |
-
----
-
-> 本规范文档根据原始内容整理，保持了所有接口定义和错误码含义不变，仅优化了结构与可读性。

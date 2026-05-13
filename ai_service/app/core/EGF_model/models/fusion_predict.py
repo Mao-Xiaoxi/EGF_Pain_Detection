@@ -154,38 +154,6 @@ class FusionPainPredictor:
     
 
     
-    def predict_single(self, ecg_data, gsr_data, facial_data, fusion_method='average'):
-        """
-        预测单个样本
-        
-        Args:
-            ecg_data: ECG信号数据，形状为 (1, signal_length)的np.array
-            gsr_data: GSR信号数据，形状为 (1, signal_length)的np.array
-            facial_data: 面部视频帧数据，形状为 (num_frames, 3, 224, 224) 的np.array
-            fusion_method: 融合方法
-        
-        Returns:
-            dict: 预测结果
-        """
-        # 确保输入是numpy数组
-        if torch.is_tensor(ecg_data):
-            ecg_data = ecg_data.cpu().numpy()
-        if torch.is_tensor(gsr_data):
-            gsr_data = gsr_data.cpu().numpy()
-        if torch.is_tensor(facial_data):
-            facial_data = facial_data.cpu().numpy()
-        
-        # 调整数据形状以匹配batch输入格式
-        ecg_batch = ecg_data.reshape(1, 1, -1)
-        gsr_batch = gsr_data.reshape(1, 1, -1)
-        facial_batch = facial_data.reshape(1, *facial_data.shape)
-        
-        # 调用predict方法
-        result = self.predict(ecg_batch, gsr_batch, facial_batch, fusion_method)
-        
-        # 提取单个结果
-        return {k: v[0] if len(v.shape) > 0 else v for k, v in result.items()}
-    
     def evaluate_fusion_weights(self, ecg_data_list, gsr_data_list, facial_data_list, true_labels, 
                                  weight_range=(0.1, 0.8), step=0.1):
         """
