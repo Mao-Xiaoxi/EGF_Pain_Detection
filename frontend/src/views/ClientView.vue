@@ -37,7 +37,7 @@
         <div class="user-info">
           <i class="fa fa-bell-o notification"></i>
           <div class="avatar">MD</div>
-          <span class="username">医生 ID: {{ userStore.patientId || '未登录' }}</span>
+          <span class="username">医生 ID: {{ userStore.username || '未登录' }}</span>
         </div>
       </header>
 
@@ -73,64 +73,85 @@
           </section>
         </section>
 
-        <!-- 2. 病例管理页面 (参考 Server 端逻辑) -->
-        <section v-else-if="currentTab === 'patients'" class="patients-view">
-          <div class="page-header">
-            <h2 class="page-title">病人管理</h2>
-            <button class="add-case-btn" @click="currentTab = 'dashboard'">
-              <i class="fa fa-plus"></i> 新建病例
-            </button>
-          </div>
+        <!-- 病例管理视图 -->
+<section v-else-if="currentTab === 'patients'" class="patients-view">
+  <div class="breadcrumb">病人管理 > 病例列表</div>
+  <div class="page-header">
+    <h2 class="page-title">病人管理</h2>
+    <button class="add-case-btn" @click="handleSimpleAdd">
+      <i class="fa fa-plus"></i> 新建病例
+    </button>
+  </div>
 
-          <div class="table-card">
-            <table class="case-table">
-              <thead>
-                <tr>
-                  <th>患者姓名</th>
-                  <th>监测状态</th>
-                  <th>最后更新</th>
-                  <th style="text-align: right;">操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                <template v-for="p in patientList" :key="p.id">
-                  <tr class="case-row" :class="{ 'is-active': isShowHistory[p.id] }">
-                    <td class="patient-name-cell">{{ p.name }}</td>
-                    <td>
-                      <span :class="['status-tag', p.online ? 'online' : 'offline']">
-                        {{ p.online ? '正在监测' : '已离线' }}
-                      </span>
-                    </td>
-                    <td class="text-time">{{ p.updateTime }}</td>
-                    <td class="action-cell">
-                      <div class="op-wrapper">
-                        <button class="btn-text-danger" @click="handleDeleteUser(p.name)">删除</button>
-                        <div class="divider"></div>
-                        <div class="detail-trigger" @click="togglePainHistory(p.id)">
-                          <span class="view-detail">历史趋势</span>
-                          <i class="fa fa-chevron-right expand-icon" :class="{ 'rotated': isShowHistory[p.id] }"></i>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                  <!-- 趋势图展示 -->
-                  <tr v-if="isShowHistory[p.id]" class="detail-row">
-                    <td colspan="4">
-                      <div class="detail-container">
-                        <div class="pain-chart-wrapper">
-                          <div v-for="(val, i) in p.painHistory" :key="i" 
-                               class="mini-bar" 
-                               :style="{ height: (val*10) + '%', backgroundColor: getPainLevelColor(val) }">
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-          </div>
-        </section>
+  <!-- 搜索筛选卡片 -->
+  <div class="search-filter-card">
+    <div class="search-row">
+      <div class="input-group">
+        <i class="fa fa-search"></i>
+        <input type="text" placeholder="搜索病例编号、姓名..." class="filter-input" />
+      </div> 
+      <div class="button-group">
+        <button class="search-btn">查询</button>
+        <button class="reset-btn">重置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 优化的表格 -->
+  <div class="table-card">
+    <table class="case-table">
+      <thead>
+        <tr>
+          <th>患者姓名</th>
+          <th>监测状态</th>
+          <th>最后更新</th>
+          <th style="text-align: right;">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <template v-for="p in patientList" :key="p.id">
+          <!-- 主信息行：点击整行触发详情展示 -->
+          <tr class="case-row" :class="{ 'is-active': isShowHistory[p.id] }" @click="togglePainHistory(p.id)">
+            <td class="patient-name-cell">
+              <span>{{ p.name }}</span>
+            </td>
+            <td>
+              <span :class="['status-tag', p.online ? 'online' : 'offline']">
+                {{ p.online ? '正在监测' : '已离线' }}
+              </span>
+            </td>
+            <td class="text-time">{{ p.updateTime }}</td>
+            <td class="action-cell">
+              <div class="op-wrapper">
+                <!-- .stop 阻止冒泡，防止触发整行的点击展开事件 -->
+                <button class="btn-text-danger" @click.stop="handleDeleteUser(p.name)">删除</button>
+                <div class="divider"></div>
+                <div class="detail-trigger">
+                  <span class="view-detail">{{ isShowHistory[p.id] ? '收起详情' : '查看详情' }}</span>
+                  <i class="fa fa-chevron-right expand-icon" :class="{ 'rotated': isShowHistory[p.id] }"></i>
+                </div>
+              </div>
+            </td>
+          </tr>
+
+          <!-- 疼痛趋势折叠层 -->
+          <tr v-if="isShowHistory[p.id]" class="detail-row">
+            <td colspan="4">
+              <div class="detail-container">
+                <div class="chart-header">
+                  <i class="fa fa-line-chart"></i> 疼痛水平趋势 (实时监测)
+                </div>
+                <div class="pain-line-chart-wrapper">
+                  <canvas :id="'painChart-' + p.id"></canvas>
+                </div>
+              </div>
+            </td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </div>
+</section>
 
         <!-- 3. 发起检测页面 -->
         <section v-else-if="currentTab === 'detection'" class="detection-view">
@@ -161,6 +182,24 @@
               </div>
             </div>
           </section>
+
+          <div class="analysis-control-bar">
+  <div class="status-tip">
+    <i class="fa fa-info-circle"></i>
+    <span>请确保已上传视频、GSR（皮肤电）及 ECG（心电）数据以获得最准确的分析结果。</span>
+  </div>
+  <button 
+    class="start-analysis-btn" 
+    :disabled="!canStartAnalysis || isAnalyzing"
+    @click="handleStartAnalysis"
+  >
+    <i :class="['fa', isAnalyzing ? 'fa-spinner fa-spin' : 'fa-magic']"></i>
+    {{ isAnalyzing ? '正在深度分析中...' : '计算疼痛等级' }}
+  </button>
+</div>
+
+<div class="monitoring-grid">
+</div>
 
           <!-- 数据上传与分析区 -->
           <div class="monitoring-grid">
@@ -223,11 +262,12 @@
 </template>
 
 <script setup>
-import { ref, reactive, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, nextTick, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { useRouter } from 'vue-router'
 import * as XLSX from 'xlsx'
 import Chart from 'chart.js/auto'
+import axios from 'axios'
 
 const userStore = useUserStore()
 const router = useRouter()
@@ -239,6 +279,7 @@ const menuItems = [
   { id: 'patients', name: '病人管理', icon: 'fa-user-md' },
   { id: 'detection', name: '发起检测', icon: 'fa-heartbeat' }
 ]
+const patientList = ref([])
 
 // 疼痛分析相关状态
 const painLevel = ref(0.0)
@@ -258,11 +299,145 @@ const gsrFileInput = ref(null)
 
 
 // 模拟病例列表
-const patientList = ref([
-  { id: '001', name: '张三', online: true, updateTime: '刚刚', painHistory: [2, 3, 5] },
-  { id: '002', name: '李四', online: false, updateTime: '1小时前', painHistory: [1, 2, 2] }
-])
+const filterOptions = [
+  { key: 'all', label: '全部患者' },
+  { key: 'mild', label: '轻度 (0-3)' },
+  { key: 'moderate', label: '中度 (3-7)' },
+  { key: 'severe', label: '重度 (≥7)' }
+]
+
+const currentDate = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
+
+// 计算属性
+const onlineCount = computed(() => patientList.value.filter(p => p.online).length)
+const severeCount = computed(() => patientList.value.filter(p => p.lastPainLevel >= 7).length)
+
+// 筛选逻辑
+const filteredPatientList = computed(() => {
+  if (!patientList.value) return []
+  switch (activeFilter.value) {
+    case 'mild':
+      return patientList.value.filter(p => p.lastPainLevel >= 0 && p.lastPainLevel < 3)
+    case 'moderate':
+      return patientList.value.filter(p => p.lastPainLevel >= 3 && p.lastPainLevel < 7)
+    case 'severe':
+      return patientList.value.filter(p => p.lastPainLevel >= 7)
+    default:
+      return patientList.value
+  }
+})
+
+// 模拟加载数据 (保持原有逻辑)
+onMounted(() => {
+  patientList.value = [
+      { 
+        id: '001', 
+        name: 'patient001', 
+        online: true, 
+        lastPainLevel: 3,
+        updateTime: '刚刚',
+        painHistory: [2.5, 2.8, 3.0, 2.9, 3.1, 2.7, 3.0, 2.8, 2.9, 3.0]
+      },
+      { 
+        id: '002', 
+        name: 'patient002', 
+        online: false, 
+        lastPainLevel: 0,
+        updateTime: '10分钟前',
+        painHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      },
+      { 
+        id: '003', 
+        name: 'patient003', 
+        online: true, 
+        lastPainLevel: 7,
+        updateTime: '3分钟前',
+        painHistory: [5.0, 5.5, 6.0, 6.5, 7.0, 7.2, 7.0, 6.8, 7.0, 7.0]
+      },
+      { 
+        id: '004', 
+        name: 'patient004', 
+        online: true, 
+        lastPainLevel: 8.5,
+        updateTime: '1分钟前',
+        painHistory: [6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 8.3, 8.5, 8.4, 8.5]
+      }
+    ]
+
+    userStore.initUser()
+})
+
+
+// const getPainLevelClass = (level) => level >= 7 ? 'level-high' : (level >= 3 ? 'level-mid' : 'level-low')
+
 const isShowHistory = reactive({})
+
+// 存储每个患者的图表实例，防止重复创建
+const chartInstances = {};
+
+const togglePainHistory = async (id) => {
+  // 切换显示状态
+  isShowHistory[id] = !isShowHistory[id];
+
+  if (isShowHistory[id]) {
+    // 等待 Vue 渲染出 Canvas 元素
+    await nextTick();
+    
+    const patient = patientList.value.find(p => p.id === id);
+    const ctx = document.getElementById(`painChart-${id}`).getContext('2d');
+
+    // 如果已有实例则销毁，确保重绘
+    if (chartInstances[id]) {
+      chartInstances[id].destroy();
+    }
+
+    // 初始化折线图
+    chartInstances[id] = new Chart(ctx, {
+      type: 'line',
+      data: {
+        // 横坐标设为时间点（最近10次记录）
+        labels: ['10m', '9m', '8m', '7m', '6m', '5m', '4m', '3m', '2m', '1m'],
+        datasets: [{
+          label: '疼痛指数',
+          data: patient.painHistory, // 纵坐标数据
+          borderColor: getPainLevelColor(patient.lastPainLevel),
+          backgroundColor: 'rgba(0, 82, 217, 0.05)',
+          borderWidth: 2,
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          fill: true,
+          tension: 0.4 // 使线条圆滑
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false } // 隐藏顶部图例
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            max: 10, // 疼痛指数最高为 10
+            ticks: { stepSize: 2 }
+          },
+          x: {
+            grid: { display: false }
+          }
+        }
+      }
+    });
+  }
+};
+
+// 辅助函数：根据最后一次疼痛等级获取颜色
+const getPainLevelColor = (level) => {
+  if (level >= 7) return '#ef4444'; // 重度
+  if (level >= 3) return '#f59e0b'; // 中度
+  return '#10b981'; // 轻微
+};
+
+
 
 // 疼痛显示逻辑助手
 const getPainColor = () => {
@@ -297,11 +472,15 @@ const initChart = (id, label, data, color) => {
   })
 }
 
+const rawVideoFile = ref(null)
+const rawGsrFile = ref(null)
+const rawEcgFile = ref(null)
+
 // 视频上传
 const handleVideoUpload = (e) => {
   const file = e.target.files[0];
   if (!file) return;
-  if (videoUrl.value) URL.revokeObjectURL(videoUrl.value);
+  rawVideoFile.value = file; // 存储原始文件
   videoUrl.value = URL.createObjectURL(file);
   showToast({ title: '视频已载入' });
 };
@@ -328,6 +507,8 @@ const createLineChart = (canvasId, label, data, color) => {
 
 const handleGsrUpload = async (e) => {
   const file = e.target.files[0];
+  if (!file) return
+  rawGsrFile.value = file // 存储原始文件
   if (!file) return;
   try {
     const data = await file.arrayBuffer();
@@ -348,7 +529,8 @@ const handleGsrUpload = async (e) => {
 
 const handleEcgUpload = async (e) => {
   const file = e.target.files[0];
-  if (!file) return;
+  if (!file) return
+  rawEcgFile.value = file // 存储原始文件
   try {
     const data = await file.arrayBuffer();
     const workbook = XLSX.read(data);
@@ -392,8 +574,60 @@ onBeforeUnmount(() => {
   if (gsrChartInstance) gsrChartInstance.destroy();
 })
 
+
+// 模拟计算疼痛等级逻辑
+
+const isAnalyzing = ref(false) // 是否正在请求后端
+
+// 计算属性：判断是否三个文件都已上传
+const canStartAnalysis = computed(() => {
+  return videoUrl.value && hasGsrData.value && hasEcgData.value
+})
+
+// 处理后端连接请求
+const handleStartAnalysis = async () => {
+  if (!canStartAnalysis.value) return;
+
+  isAnalyzing.value = true;
+  showToast({ title: '正在连接后端分析引擎...' });
+
+  // 1. 创建表单数据对象
+  const formData = new FormData()
+  formData.append('video', rawVideoFile.value)
+  formData.append('ecg', rawEcgFile.value)
+  formData.append('gsr', rawGsrFile.value)
+  formData.append('fusion_method', 'average') // 根据文档要求的必填参数
+
+  try {
+    // 2. 发起 POST 请求 (假设后端地址是 http://localhost:5000)
+    // 注意：实际开发中，基础路径通常配置在 axios 的配置文件里
+    const response = await axios.post('/api/client/detection/infer', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+        // 👇 加上这一行，从 userStore 取 token
+        Authorization: 'Bearer ' + userStore.token
+      }
+    })
+
+    // 3. 处理后端返回的结果
+    // 文档显示成功返回：{ "pain_level": 2, "prob": [...] }
+    if (response.data) {
+      painLevel.value = response.data.pain_level // 更新前端显示的疼痛等级
+      poseResult.value = { code: 200, data: { keypoints: new Array(17) } } // 模拟姿态结果更新
+      showToast({ title: '分析完成' })
+    }
+  } catch (error) {
+    console.error('API Error:', error)
+    showToast({ title: '分析失败，请检查后端服务' })
+  } finally {
+    isAnalyzing.value = false
+  }
+}
+
+
+
 const logout = () => { if(confirm('退出系统？')) router.push('/') }
-const togglePainHistory = (id) => isShowHistory[id] = !isShowHistory[id]
+// const togglePainHistory = (id) => isShowHistory[id] = !isShowHistory[id]
 </script>
 
 <style scoped>
@@ -459,6 +693,78 @@ const togglePainHistory = (id) => isShowHistory[id] = !isShowHistory[id]
 .action-card.primary i { color: white; }
 
 /* 病例表格样式 */
+/* 统一按钮高度，使其与输入框一致 */
+.search-btn, .reset-btn {
+  height: 38px;
+  padding: 0 20px;
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.search-btn {
+  background: #1e293b;
+  color: white;
+  border: none;
+}
+
+.reset-btn {
+  background: white;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+}
+/* 标题与头部 */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.page-title { font-size: 24px; color: #1e293b; margin: 0; }
+
+/* 搜索框美化 */
+.search-filter-card {
+  background: white;
+  padding: 16px 24px;
+  border-radius: 12px;
+  margin-bottom: 24px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+.input-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: #f1f5f9;
+  border-radius: 8px;
+  padding: 0 12px;
+  width: 260px;
+}
+.input-group i { color: #94a3b8; }
+.filter-input {
+  background: transparent;
+  border: none;
+  padding: 10px;
+  outline: none;
+  width: 100%;
+}
+
+.search-row {
+  display: flex;
+  align-items: center; /* 垂直居中对齐 */
+  gap: 16px; /* 输入框和按钮组之间的间距 */
+}
+
+.button-group {
+  display: flex;
+  gap: 8px; /* 查询和重置按钮之间的间距 */
+}
+
+
+/* 表格卡片化 */
 .table-card {
   background: white;
   border-radius: 12px;
@@ -466,12 +772,105 @@ const togglePainHistory = (id) => isShowHistory[id] = !isShowHistory[id]
   box-shadow: 0 1px 3px rgba(0,0,0,0.05);
   border: 1px solid #e2e8f0;
 }
-.case-table { width: 100%; border-collapse: collapse; }
-.case-table th { background: #f8fafc; padding: 16px; text-align: left; color: #64748b; border-bottom: 1px solid #e2e8f0; }
-.case-table td { padding: 16px; border-bottom: 1px solid #f1f5f9; }
+.case-table { width: 100%; border-collapse: collapse;  pointer-events: all; }
+.case-table th { background: #f8fafc; padding: 16px; text-align: left; color: #64748b; font-weight: 500; border-bottom: 1px solid #e2e8f0; }
+.case-table td { padding: 16px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+
 .status-tag { padding: 4px 10px; border-radius: 4px; font-size: 12px; }
 .status-tag.online { background: #dcfce7; color: #166534; }
 .status-tag.offline { background: #f1f5f9; color: #64748b; }
+/* 操作列与箭头 */
+.action-cell { text-align: right; display: flex; align-items: center; justify-content: flex-end; gap: 15px; }
+.view-detail { color: #0052D9; font-weight: 500; cursor: pointer; }
+.btn-delete { background: transparent; border: none; color: #ef4444; cursor: pointer; }
+.expand-icon { color: #94a3b8; transition: transform 0.3s ease; font-size: 12px; }
+.expand-icon.rotated { transform: rotate(90deg); }
+
+
+/* 折叠区域内容 */
+.detail-container {
+  background: #f8fafc;
+  margin: 0 16px 16px;
+  padding: 20px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+.pain-chart-wrapper {
+  height: 100px;
+  margin-top: 15px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+.mini-bar { flex: 1; border-radius: 2px 2px 0 0; min-height: 4px; }
+
+.op-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.divider {
+  width: 1px;
+  height: 14px;
+  background: #e2e8f0;
+}
+
+/* 红色文本按钮样式 */
+.btn-text-danger {
+  background: transparent;
+  border: none;
+  color: #ef4444;
+  cursor: pointer;
+  padding: 4px 8px;
+  font-size: 14px;
+  border-radius: 4px;
+}
+.btn-text-danger:hover {
+  background: #fef2f2;
+}
+
+.detail-trigger {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  color: #0052D9;
+}
+
+.view-detail {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* 让姓名单元格更简洁 */
+.patient-name-cell {
+  color: #1e293b;
+  font-weight: 500;
+}
+
+/* 折线图 */
+.detail-container {
+  padding: 20px;
+  background: #fcfdfe;
+  border-radius: 8px;
+  margin: 10px;
+  border: 1px solid #edf2f7;
+}
+.chart-header {
+  font-size: 0.85rem;
+  color: #4a5568;
+  margin-bottom: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pain-line-chart-wrapper {
+  height: 200px; /* 设置折线图展示高度 */
+  width: 100%;
+  position: relative;
+}
 
 /* 疼痛状态样式 */
 .welcome-section { margin-bottom: 2rem; }
@@ -535,4 +934,60 @@ canvas { width: 100% !important; height: 100% !important; }
 .detail-trigger { display: flex; align-items: center; gap: 5px; color: #0052D9; cursor: pointer; }
 .pain-chart-wrapper { height: 60px; display: flex; align-items: flex-end; gap: 3px; }
 .mini-bar { flex: 1; border-radius: 2px 2px 0 0; }
+
+/* 新增：分析控制栏样式 */
+.analysis-control-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #fff;
+  padding: 1rem 1.5rem;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+}
+
+.status-tip {
+  color: #64748b;
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.start-analysis-btn {
+  background: linear-gradient(135deg, #0052D9 0%, #003eb3 100%);
+  color: white;
+  border: none;
+  padding: 12px 24px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 12px rgba(0, 82, 217, 0.3);
+}
+
+.start-analysis-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 15px rgba(0, 82, 217, 0.4);
+}
+
+.start-analysis-btn:disabled {
+  background: #cbd5e0;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* 按钮图标旋转动画 */
+.fa-spin {
+  animation: fa-spin 2s infinite linear;
+}
+@keyframes fa-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
 </style>

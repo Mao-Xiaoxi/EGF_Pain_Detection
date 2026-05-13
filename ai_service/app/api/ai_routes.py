@@ -78,7 +78,7 @@ def infer_upload():
                 video_path=video_path,
                 ecg_csv_path=ecg_path,
                 gsr_csv_path=gsr_path,
-                fusion_method=fusion_method
+                fusion_method = request.files.get('fusion_method')
             )
             return jsonify(result)
     except Exception as e:

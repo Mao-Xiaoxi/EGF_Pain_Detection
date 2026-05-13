@@ -234,8 +234,11 @@
           </td>
 
           <td>
-            <div v-if="item.role === 'doctor'">
+            <div v-if="item.role === 'client'">
               {{ item.dept || '内科' }} - {{ item.title || '主治医师' }}
+            </div>
+            <div v-if="item.role === 'pending'">
+              未知
             </div>
             <div v-else>
               系统运维管理岗
@@ -243,8 +246,8 @@
           </td>
 
           <td>
-            <span :class="['status-tag', item.role === 'admin' ? 'online' : 'offline']">
-              {{ item.role === 'admin' ? '管理端' : '用户端(医生)' }}
+            <span :class="['status-tag', getRoleClass(item.role)]">
+              {{ getRoleName(item.role) }}
             </span>
           </td>
 
@@ -278,6 +281,7 @@
 import { ref, computed, onMounted, reactive, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import Chart from 'chart.js/auto';
+import { getUserList, deleteUser } from '@/api/admin'
 
 /**
  * 自定义Toast提示 
@@ -353,49 +357,86 @@ const filteredPatientList = computed(() => {
   }
 })
 
-// 模拟加载数据 (保持原有逻辑)
+
+// 2. 修改模拟数据加载为真实请求
+const accountList = ref([]) // 账户管理列表
+
+// 定义适配函数
+const getRoleName = (role) => {
+  if (role === 'admin') return '管理端';
+  if (role === 'client') return '用户端(医生)';
+  if (role === 'pending') return '待审核';
+  return '未知';
+}
+
+const getRoleClass = (role) => {
+  if (role === 'admin') return 'online';
+  return 'offline';
+}
+
+const fetchUserList = async () => {
+  try {
+    // 1. 调用刚才定义的接口函数
+    const res = await getUserList()
+    
+    // 2. 根据 api.md 4.1 节，后端返回的结构是 { code: 200, data: [...] }
+    if (res && res.code === 200 && Array.isArray(res.data)) {
+      
+      // A. 处理“账户管理”列表：包含所有人 (admin, client, pending)
+      accountList.value = res.data.map(u => ({
+        id: u.id,
+        realName: u.username,
+        role: u.role,
+        // 根据角色简单区分显示
+        dept: u.role === 'admin' ? '信息科' : '临床科室',
+        title: u.role === 'admin' ? '管理员' : '医护人员'
+      }))
+
+      // B. 处理“工作台”监控列表：只保留角色为 client 的人
+      patientList.value = res.data
+        .filter(u => u.role === 'client')
+        .map(u => ({
+          id: u.id,
+          name: u.username,
+          online: false, // 初始设为离线
+          lastPainLevel: 0,
+          updateTime: '尚未更新',
+          painHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] // 预留10位绘图数据
+        }))
+        
+      console.log("账户数据加载成功:", accountList.value.length, "条")
+    }
+  } catch (error) {
+    // request.js 已经帮你 alert 错误了，这里只需要记录日志即可
+    console.error("fetchUserList error:", error)
+  }
+}
+
 onMounted(() => {
-  patientList.value = [
-      { 
-        id: '001', 
-        name: 'patient001', 
-        online: true, 
-        lastPainLevel: 3,
-        updateTime: '刚刚',
-        painHistory: [2.5, 2.8, 3.0, 2.9, 3.1, 2.7, 3.0, 2.8, 2.9, 3.0]
-      },
-      { 
-        id: '002', 
-        name: 'patient002', 
-        online: false, 
-        lastPainLevel: 0,
-        updateTime: '10分钟前',
-        painHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-      },
-      { 
-        id: '003', 
-        name: 'patient003', 
-        online: true, 
-        lastPainLevel: 7,
-        updateTime: '3分钟前',
-        painHistory: [5.0, 5.5, 6.0, 6.5, 7.0, 7.2, 7.0, 6.8, 7.0, 7.0]
-      },
-      { 
-        id: '004', 
-        name: 'patient004', 
-        online: true, 
-        lastPainLevel: 8.5,
-        updateTime: '1分钟前',
-        painHistory: [6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 8.3, 8.5, 8.4, 8.5]
-      }
-    ]
+  // 页面加载时校验：如果没有 token，直接踢回登录页
+  const token = localStorage.getItem('access_token')
+  if (!token) {
+    router.push('/') // 假设 '/' 是登录页
+    return
+  }
+  fetchUserList()
 })
 
 
 const getPainLevelClass = (level) => level >= 7 ? 'level-high' : (level >= 3 ? 'level-mid' : 'level-low')
 
-const logout = () => { if(confirm('确定退出系统？')) router.push('/') }
+const logout = () => {
+  if (confirm('确定退出系统？')) {
+    // 1. 清理掉登录时存入的所有标记
+    localStorage.removeItem('access_token')
+    localStorage.removeItem('role')
+    // 如果你之前还存过 refresh_token，也一并清理
+    localStorage.removeItem('refresh_token')
 
+    // 2. 跳转回登录页
+    router.push('/')
+  }
+}
 // 存储每个患者的图表实例，防止重复创建
 const chartInstances = {};
 
@@ -464,63 +505,28 @@ const getPainLevelColor = (level) => {
 
 // ... 其余逻辑（handleDeleteUser, handleSimpleAdd）
 // 删除用户逻辑
-const handleDeleteUser = async (targetUsername) => {
+const handleDeleteUser = async (userId, username) => {
   const res = await showModal({
     title: '确认删除',
-    content: `确定要删除用户 "${targetUsername}" 吗？此操作不可撤销。`
+    content: `确定要删除用户 "${username}" 吗？`
   })
 
   if (res.confirm) {
     try {
-      const response = await fetch('http://127.0.0.1:5000/api/auth/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          current_user: 'admin', // 根据要求固定为 admin 或从 store 获取
-          username: targetUsername
-        })
-      })
-
-      if (response.ok) {
+      const response = await deleteUser(userId) // 调用 admin.js 里的方法
+      if (response.code === 200) {
         showToast({ title: '删除成功' })
-        patientList.value = patientList.value.filter(p => p.name !== targetUsername)
-      } else {
-        throw new Error('删除失败')
+        // 重新刷新列表
+        fetchUserList()
       }
     } catch (error) {
-      showToast({ title: '网络错误或后端异常' })
+      // 错误已经在 request.js 统一处理了，这里可以保持简洁
     }
   }
 }
 
 
-
 // --- 账户管理相关逻辑开始 ---
-
-// 1. 定义账号列表数据
-const accountList = ref([
-  {
-    id: '1001',
-    realName: '王建国',
-    role: 'doctor',      // 用户端(医生)
-    dept: '神经内科',
-    title: '主任医师'
-  },
-  {
-    id: '1002',
-    realName: '林管理员',
-    role: 'admin',       // 管理端
-    dept: '信息科',
-    title: '高级运维'
-  },
-  {
-    id: '1003',
-    realName: '张美丽',
-    role: 'doctor',      // 用户端(医生)
-    dept: '康复中心',
-    title: '主治医师'
-  }
-])
 
 // 2. 分配页面/权限逻辑
 const handleEdit = (item) => {
@@ -545,7 +551,6 @@ const handleDelete = async (item) => {
 const handleBatchAssign = () => {
   showToast({ title: '进入批量分配模式' })
 }
-
 // --- 账户管理相关逻辑结束 ---
 
 

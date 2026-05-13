@@ -39,13 +39,14 @@ const router = createRouter({
 
 // ==================== 登录权限拦截（核心）====================
 router.beforeEach((to, from, next) => {
-  const isLogin = localStorage.getItem('token') // 登录标记
+  const isLogin = localStorage.getItem('access_token') // 登录标记
 
   // 需要登录才能进的页面
   if (to.meta.requiresAuth) {
     if (isLogin) {
       next() // 已登录 → 放行
     } else {
+      alert('登录已过期或未登录，请先登录')
       next('/') // 未登录 → 跳登录
     }
   } else {
