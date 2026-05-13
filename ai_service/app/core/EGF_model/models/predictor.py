@@ -17,14 +17,20 @@ class PainPredictor:
             device=device
         )
 
-    def predict(self, video_path, ecg_csv_path, gsr_csv_path,fusion_method):
+    def predict(self, video_path, ecg_csv_path, gsr_csv_path, fusion_method):
         """
-        单样本预测，输出一行疼痛等级和各等级预测概率
+        单样本预测，输出详细的疼痛等级和各模型预测概率
         Args:
             video_path:视频文件路径
             ecg_csv_path:ecg文件路径
             gsr_csv_path:gsr文件路径
             fusion_method:融合方法，可选 'average'(平均), 'weighted'(加权), 'vote'(投票)
+        Returns:
+            dict: 包含详细预测结果
+                - pain_level: 融合后的最终疼痛等级 (0-4)
+                - prob: 融合后的各类别概率分布
+                - fusion_method: 使用的融合方法
+                - details: 各子模型的详细预测结果
         """
         from ..utils.csv_reader import read_ecg, read_gsr
         from ..utils.video_reader import read_video
@@ -33,10 +39,29 @@ class PainPredictor:
         gsr = read_gsr(gsr_csv_path)
         video = read_video(video_path)
 
-        result = self.model.predict_single(ecg, gsr, video, fusion_method)
+        ecg_batch = ecg.reshape(1, 1, -1)
+        gsr_batch = gsr.reshape(1, 1, -1)
+        video_batch = video.reshape(1, *video.shape)
+
+        result = self.model.predict(ecg_batch, gsr_batch, video_batch, fusion_method)
         return {
-            "pain_level": int(result["fusion_pred"]),
-            "prob": [round(float(p), 3) for p in result["fusion_probs"]]
+            "pain_level": int(result["fusion_pred"][0]),
+            "prob": [round(float(p), 3) for p in result["fusion_probs"][0]],
+            "fusion_method": fusion_method,
+            "details": {
+                "ecg": {
+                    "pain_level": int(result["ecg_pred"][0]),
+                    "prob": [round(float(p), 3) for p in result["ecg_probs"][0]]
+                },
+                "gsr": {
+                    "pain_level": int(result["gsr_pred"][0]),
+                    "prob": [round(float(p), 3) for p in result["gsr_probs"][0]]
+                },
+                "facial": {
+                    "pain_level": int(result["facial_pred"][0]),
+                    "prob": [round(float(p), 3) for p in result["facial_probs"][0]]
+                }
+            }
         }
 
     def batch_predict(self, sample_list):
