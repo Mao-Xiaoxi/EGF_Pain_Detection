@@ -600,11 +600,9 @@ const handleStartAnalysis = async () => {
 
   try {
     // 2. 发起 POST 请求 (假设后端地址是 http://localhost:5000)
-    // 注意：实际开发中，基础路径通常配置在 axios 的配置文件里
     const response = await axios.post('/api/client/detection/infer', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
-        // 👇 加上这一行，从 userStore 取 token
         Authorization: 'Bearer ' + userStore.token
       }
     })

@@ -1,6 +1,6 @@
 from flask import Blueprint, request, jsonify
 from ..db.base import db
-from ..models.user_model import User
+from ..models.user_model import User, DetectionRecord
 from ..core.auth_jwt import admin_required  # <-- 导入权限验证
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/api/admin')
@@ -28,7 +28,7 @@ def get_all_users():
 # 2. 修改用户权限
 # ------------------------------
 @admin_bp.route('/user/change-role/<int:user_id>', methods=['POST'])
-@admin_required  # <-- 加这里
+@admin_required  
 def change_user_role(user_id):
     data = request.get_json()
     new_role = data.get('role')
@@ -107,12 +107,79 @@ def create_user():
 @admin_bp.route('/patients', methods=['GET'])
 @admin_required
 def get_all_patients():
-    from ..models.user_model import DetectionRecord
+    """
+    获取所有病人信息：
+    病人姓名(patient_id)、操作医生、最新检测结果、检测时间
+    """
+    distinct_patients = db.session.query(DetectionRecord.patient_id).distinct().all()
+    patient_ids = [p[0] for p in distinct_patients]
     
-    records = db.session.query(DetectionRecord.patient_id).distinct().all()
-    patient_list = [item[0] for item in records]
+    result = []
+    nums=0
+    
+    for patient_id in patient_ids:
+        nums+=1
+        latest_record = (
+            DetectionRecord.query
+            .filter_by(patient_id=patient_id)
+            .order_by(DetectionRecord.detect_time.desc())  # 按时间倒序 → 最新第一条
+            .first()
+        )
+        
+        if not latest_record:
+            continue
+        
+        doctor = latest_record.user
+        doctor_name = doctor.username if doctor else "未知医生"
+        
+        result.append({
+            "patient_id": patient_id,                # 病人姓名/编号
+            "doctor": doctor_name,                   # 检测医生
+            "latest_result": latest_record.detect_results,  # 最新检测结果
+            "detect_time": latest_record.detect_time.strftime("%Y-%m-%d %H:%M:%S")  # 格式化时间
+        })
     
     return jsonify(
         code=200,
-        data=patient_list
+        total_patients=nums,
+        data=result,
+        msg="Get all patients successfully"
+    )
+
+# ------------------------------
+# 6. 查询【最近5条】检测记录（按时间最新）
+# ------------------------------
+@admin_bp.route('/detections/latest', methods=['GET'])
+@admin_required
+def get_latest_5_detections():
+    """
+    获取最近5条检测记录，按时间最新排序
+    """
+    # 查询最近 5 条检测记录（按时间倒序，取前5）
+    latest_records = (
+        DetectionRecord.query
+        .order_by(DetectionRecord.detect_time.desc())  # 最新时间排第一
+        .limit(5)  # 只取 5 条
+        .all()
+    )
+
+    result = []
+    for record in latest_records:
+        # 获取医生信息
+        doctor = record.user
+        doctor_name = doctor.username if doctor else "未知医生"
+
+        # 组装返回数据
+        result.append({
+            "patient_id": record.patient_id,
+            "doctor": doctor_name,
+            "detect_results": record.detect_results,
+            "medical_advice": record.medical_advice,
+            "detect_time": record.detect_time.strftime("%Y-%m-%d %H:%M:%S")
+        })
+
+    return jsonify(
+        code=200,
+        data=result,
+        msg="Get latest 5 detections successfully"
     )

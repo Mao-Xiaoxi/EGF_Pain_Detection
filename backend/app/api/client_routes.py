@@ -121,3 +121,39 @@ def detect_and_save(current_user):
     except Exception as e:
         db.session.rollback()
         return jsonify(code=500, error=str(e)), 500
+    
+# ------------------------------
+# 【医生专用】获取当前医生诊断的所有病人列表（最新结果）
+# ------------------------------
+@client_bp.route('/patients', methods=['GET'])
+@token_required  # 必须是登录的医生
+def get_my_patients(current_user):
+    """
+    返回当前登录医生的所有病人（去重），包含：病人ID、最新检测结果、检测时间、记录ID
+    """
+    # 1. 获取当前医生所有检测记录（按时间最新）
+    all_records = DetectionRecord.query.filter_by(
+        user_id=current_user.id
+    ).order_by(DetectionRecord.detect_time.desc()).all()
+
+    # 2. 病人去重（同一个病人只保留最新一条）
+    patient_map = {}
+    for record in all_records:
+        if record.patient_id not in patient_map:
+            patient_map[record.patient_id] = record
+
+    # 3. 组装返回数据
+    result = []
+    for patient_id, record in patient_map.items():
+        result.append({
+            "id": record.id,                # 检测记录ID
+            "patient_id": patient_id,       # 病人姓名/编号
+            "detect_results": record.detect_results,  # 最新检测结果
+            "detect_time": record.detect_time.strftime("%Y-%m-%d %H:%M:%S")  # 检测时间
+        })
+
+    return jsonify(
+        code=200,
+        data=result,
+        msg="Get my patients successfully"
+    )
