@@ -2,6 +2,7 @@ import logging
 from flask import Blueprint, request, jsonify
 import os
 import tempfile
+import numpy as np
 from ..core.EGF_model.models.predictor import PainPredictor
 
 ai_bp = Blueprint('ai', __name__, url_prefix='/ai')
@@ -14,15 +15,30 @@ predictor = PainPredictor()
 def health_check():
     """
     健康检查接口
+    用随机向量调用模型推理，验证模型是否正常工作
     """
-    return jsonify({"status": "healthy"})
+    try:
+        ecg_random = np.random.randn(1, 1, 2816).astype(np.float32)
+        gsr_random = np.random.randn(1, 1, 2816).astype(np.float32)
+        facial_random = np.random.randn(1, 75, 3, 224, 224).astype(np.float32)
+
+        result = predictor.model.predict(ecg_random, gsr_random, facial_random, fusion_method='average')
+        return jsonify({"status": "healthy", "model_loaded": True})
+    except Exception as e:
+        logging.error(f"健康检查失败: {e}")
+        return jsonify({"status": "unhealthy", "model_loaded": False, "error": str(e)}), 500
 
 @ai_bp.route('/models', methods=['GET'])
 def get_models():
     """
     获取可用模型列表
+    读取app/core下的子文件夹名称作为模型名称
     """
-    models = ["EGFmodel"]
+    core_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'core')
+    models = [
+        d for d in os.listdir(core_dir)
+        if os.path.isdir(os.path.join(core_dir, d))
+    ]
     return jsonify(models)
 
 @ai_bp.route('/infer', methods=['POST'])
@@ -56,7 +72,7 @@ def infer_upload():
         video_file = request.files.get('video')
         ecg_file = request.files.get('ecg')
         gsr_file = request.files.get('gsr')
-        fusion_method = request.files.get('fusion_method')
+        fusion_method = request.form.get('fusion_method')
         
         if not video_file or not ecg_file or not gsr_file:
             return jsonify({"error": "Missing required files"}), 400

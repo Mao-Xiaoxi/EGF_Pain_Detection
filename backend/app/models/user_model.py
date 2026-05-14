@@ -14,3 +14,37 @@ class User(db.Model):
     ROLE_ADMIN = 'admin'
     ROLE_CLIENT = 'client'
     ROLE_PENDING = 'pending'
+
+
+class DetectionRecord(db.Model):
+    __tablename__ = 'pm_detection_records'
+    __table_args__ = {'extend_existing': True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey('pm_users.id', ondelete='CASCADE'),
+        nullable=False,
+        index=True
+    )
+    patient_id = db.Column(db.String(8), nullable=False)
+    
+    detect_results = db.Column(
+        db.ARRAY(db.Float),
+        nullable=False,
+        default=[]
+    )
+    
+    detect_time = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        nullable=False
+    )
+    
+    # 医嘱建议
+    medical_advice = db.Column(
+        db.Text,
+        nullable=True
+    )
+
+    user = db.relationship('User', backref=db.backref('detection_records', lazy=True))
