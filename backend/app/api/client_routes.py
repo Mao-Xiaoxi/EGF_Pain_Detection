@@ -78,17 +78,19 @@ def test_save_detection(current_user):
 @token_required
 def detect_and_save(current_user):
     try:
-        # 1. 获取前端上传的文件
         video = request.files.get('video')
         ecg = request.files.get('ecg')
         gsr = request.files.get('gsr')
         fusion_method = request.form.get('fusion_method', 'average')
+        
+        patient_name = request.form.get('patient_name', '').strip()
 
         if not video or not ecg or not gsr:
             return jsonify(code=400, msg="请上传全部文件"), 400
+        if not patient_name:
+            return jsonify(code=400, msg="请输入病人姓名"), 400
 
-        # 2. 直接转发文件给 AI（正确接口！）
-        ai_url = "http://ai_service:5001/ai/infer-upload"
+        ai_url = "http://egf-ai-service:5001/ai/infer-upload"
 
         files = {
             'video': (video.filename, video.read(), video.content_type),
@@ -96,23 +98,26 @@ def detect_and_save(current_user):
             'gsr': (gsr.filename, gsr.read(), gsr.content_type),
         }
 
-        data = {'fusion_method': fusion_method}
+        data = {
+                'fusion_method': fusion_method,
+                 'patient_name': patient_name 
+                }
 
-        # 发送
+        print("successfully saved files, starting prediction...")
         ai_response = requests.post(ai_url, files=files, data=data, timeout=120)
         ai_result = ai_response.json()
 
         if ai_response.status_code != 200:
+            print("AI service error:", ai_result)
             return jsonify(code=500, msg="AI服务错误", error=ai_result), 500
-
-        # 3. 结果返回
         pain_level = ai_result.get('pain_level', 0)
         record = DetectionRecord(
             user_id=current_user.id,
-            patient_id=video.filename,
+            patient_id=patient_name, 
             detect_results=[float(pain_level)],
             medical_advice=f"疼痛等级: {pain_level}",
         )
+        
         db.session.add(record)
         db.session.commit()
 
@@ -120,40 +125,51 @@ def detect_and_save(current_user):
 
     except Exception as e:
         db.session.rollback()
+        print("错误详情：", str(e)) 
         return jsonify(code=500, error=str(e)), 500
     
 # ------------------------------
-# 【医生专用】获取当前医生诊断的所有病人列表（最新结果）
+# 【医生专用】获取当前医生诊断的所有病人列表
 # ------------------------------
 @client_bp.route('/patients', methods=['GET'])
 @token_required  # 必须是登录的医生
 def get_my_patients(current_user):
     """
-    返回当前登录医生的所有病人（去重），包含：病人ID、最新检测结果、检测时间、记录ID
+    返回当前登录医生的所有病人（去重），包含：
+    病人ID、所有检测结果数组、所有检测时间数组（按时间先后排序）
     """
-    # 1. 获取当前医生所有检测记录（按时间最新）
+    # 1. 获取当前医生的所有检测记录
     all_records = DetectionRecord.query.filter_by(
         user_id=current_user.id
-    ).order_by(DetectionRecord.detect_time.desc()).all()
+    ).all()
 
-    # 2. 病人去重（同一个病人只保留最新一条）
+    # 2. 按 patient_id 分组（去重）
     patient_map = {}
     for record in all_records:
-        if record.patient_id not in patient_map:
-            patient_map[record.patient_id] = record
+        pid = record.patient_id
+        if pid not in patient_map:
+            patient_map[pid] = []
+        patient_map[pid].append(record)
 
     # 3. 组装返回数据
     result = []
-    for patient_id, record in patient_map.items():
+    for patient_id, records in patient_map.items():
+        # 按时间正序排序（最早 → 最新）
+        sorted_records = sorted(records, key=lambda x: x.detect_time)
+        
+        # 收集所有结果和时间
+        total_result = [r.detect_results for r in sorted_records]
+        detect_time = [r.detect_time.strftime("%Y-%m-%d %H:%M:%S") for r in sorted_records]
+
         result.append({
-            "id": record.id,                # 检测记录ID
-            "patient_id": patient_id,       # 病人姓名/编号
-            "detect_results": record.detect_results,  # 最新检测结果
-            "detect_time": record.detect_time.strftime("%Y-%m-%d %H:%M:%S")  # 检测时间
+            "patient_id": patient_id,
+            "total_result": total_result,    # 所有检测结果
+            "detect_time": detect_time        # 所有检测时间
         })
 
     return jsonify(
         code=200,
+        total_patients=len(result),
         data=result,
         msg="Get my patients successfully"
     )
