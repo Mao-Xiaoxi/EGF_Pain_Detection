@@ -102,46 +102,51 @@ def create_user():
     ), 200
 
 # ------------------------------
-# 5. 管理员查询所有 patient_id（去重）
+# 5. 管理员查询所有 patient信息
 # ------------------------------
 @admin_bp.route('/patients', methods=['GET'])
 @admin_required
 def get_all_patients():
     """
     获取所有病人信息：
-    病人姓名(patient_id)、操作医生、最新检测结果、检测时间
+    病人姓名(patient_id)、操作医生、所有检测结果、所有检测时间（按时间先后排序）
     """
     distinct_patients = db.session.query(DetectionRecord.patient_id).distinct().all()
     patient_ids = [p[0] for p in distinct_patients]
     
     result = []
-    nums=0
     
     for patient_id in patient_ids:
-        nums+=1
-        latest_record = (
+        all_records = (
             DetectionRecord.query
             .filter_by(patient_id=patient_id)
-            .order_by(DetectionRecord.detect_time.desc())  # 按时间倒序 → 最新第一条
-            .first()
+            .order_by(DetectionRecord.detect_time.asc())  # 时间正序：最早在前，最新在后
+            .all()
         )
         
-        if not latest_record:
+        if not all_records:
             continue
         
-        doctor = latest_record.user
+        doctor = all_records[0].user
         doctor_name = doctor.username if doctor else "未知医生"
         
+        total_results = []
+        detect_times = []
+        for record in all_records:
+            total_results.append(record.detect_results)
+            detect_times.append(record.detect_time.strftime("%Y-%m-%d %H:%M:%S"))
+        
+        # 5. 组装返回数据
         result.append({
-            "patient_id": patient_id,                # 病人姓名/编号
-            "doctor": doctor_name,                   # 检测医生
-            "latest_result": latest_record.detect_results,  # 最新检测结果
-            "detect_time": latest_record.detect_time.strftime("%Y-%m-%d %H:%M:%S")  # 格式化时间
+            "patient_id": patient_id,
+            "doctor": doctor_name,
+            "total_result": total_results,    # 所有检测结果数组
+            "detect_time": detect_times       # 所有检测时间数组
         })
     
     return jsonify(
         code=200,
-        total_patients=nums,
+        total_patients=len(patient_ids),
         data=result,
         msg="Get all patients successfully"
     )
