@@ -246,8 +246,7 @@ Authorization: Bearer {admin_access_token}
 ```json
 {
     "status": "healthy",
-    "model_loaded": true,
-    "test_result": 2
+    "model_loaded": true
 }
 ```
 
@@ -255,7 +254,6 @@ Authorization: Bearer {admin_access_token}
 | ---- | ---- | ---- |
 | status | string | 健康状态，`healthy` 表示正常 |
 | model_loaded | boolean | 模型是否成功加载 |
-| test_result | int | 随机数据的测试预测结果（0-4） |
 
 #### 失败响应 (500)
 
