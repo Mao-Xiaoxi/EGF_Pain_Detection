@@ -60,7 +60,10 @@
 <script setup>
 import { reactive, ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
+import { login, register } from '@/api/auth'
+import { useUserStore } from '@/stores/user'
 
+const userStore = useUserStore()
 const router = useRouter()
 const isLogin = ref(true) // 状态：true 为登录，false 为注册
 const loading = ref(false)
@@ -122,8 +125,20 @@ const handleSubmit = async () => {
     console.log(result)
     if (res.ok && result.code === 200) {
       if (isLogin.value) { 
-        localStorage.setItem('token', result.token)
+        localStorage.setItem('access_token', result.access_token)
         localStorage.setItem('role', result.role)
+        localStorage.setItem('username', form.username)
+
+        if (typeof userStore.setUser === 'function') {
+            userStore.setUser({
+              token: result.access_token,
+              role: result.role,
+              patientId: form.username || '2024001',
+              username: form.username  || '2026002'
+            })
+          }
+        
+
         if (result.role === 'admin') {  // 管理员登录
           alert("欢迎尊贵的管理员大人登录喵~  ο(=•ω＜=)ρ⌒☆")
           router.push('/server')

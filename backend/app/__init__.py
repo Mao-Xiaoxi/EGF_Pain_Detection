@@ -4,6 +4,8 @@ from flask_socketio import SocketIO
 from config.config import Config
 
 from .api.auth_routes import auth_bp
+from .api.admin_routes import admin_bp
+from .api.client_routes import client_bp
 from .db.base import db
 
 
@@ -22,13 +24,15 @@ def create_app():
     CORS(app)
 
     app.register_blueprint(auth_bp)
+    app.register_blueprint(admin_bp)
+    app.register_blueprint(client_bp)
 
     socketio.init_app(app)
 
     with app.app_context():
-        db.create_all()
 
-        from .models.user_model import User
+        from .models.user_model import User,DetectionRecord
+        db.create_all()
         from werkzeug.security import generate_password_hash
 
         admin_username = Config.DEFAULT_ADMIN_USERNAME

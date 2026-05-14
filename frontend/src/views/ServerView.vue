@@ -30,10 +30,6 @@
     <main class="main-content">
       <!-- 顶部功能头 -->
       <header class="top-header">
-        <div class="search-bar">
-          <i class="fa fa-search"></i>
-          <input type="text" placeholder="搜索患者姓名、ID或状态..." />
-        </div>
         <div class="user-info">
           <i class="fa fa-bell-o notification"></i>
           <div class="avatar">Admin</div>
@@ -76,9 +72,6 @@
               {{ opt.label }}
             </button>
           </div>
-          <button class="primary-btn" @click="currentTab = 'patients'">
-            <i></i> 病人信息
-          </button>
         </section>
 
         <!-- 患者列表（列表模式） -->
@@ -87,7 +80,7 @@
             <thead>
               <tr>
                 <th>患者姓名</th>
-                <th>监测状态</th>
+                <th>负责医生</th>
                 <th>当前疼痛指数</th>
                 <th>最后更新时间</th>
                 <th>操作</th>
@@ -109,7 +102,7 @@
                 <td class="text-secondary">{{ p.updateTime }}</td>
                 <td>
                   <div class="table-actions">
-                    <button class="text-btn" @click="togglePainHistory(p.id)">趋势</button>
+                    <!-- <button class="text-btn" @click="togglePainHistory(p.id)">趋势</button> -->
                     <button class="text-btn red" @click="handleDeleteUser(p.name)">删除</button>
                   </div>
                 </td>
@@ -130,9 +123,6 @@
   <div class="breadcrumb">病人管理 > 病例列表</div>
   <div class="page-header">
     <h2 class="page-title">病人管理</h2>
-    <button class="add-case-btn" @click="handleSimpleAdd">
-      <i class="fa fa-plus"></i> 新建病例
-    </button>
   </div>
 
   <!-- 搜索筛选卡片 -->
@@ -143,8 +133,8 @@
         <input type="text" placeholder="搜索病例编号、姓名..." class="filter-input" />
       </div> 
       <div class="button-group">
-        <button class="search-btn">查询</button>
-        <button class="reset-btn">重置</button>
+        <button class="search-btn" @click="handleSearch">查询</button>
+        <button class="reset-btn" @click="handleReset">重置</button>
       </div>
     </div>
   </div>
@@ -155,15 +145,19 @@
       <thead>
         <tr>
           <th>患者姓名</th>
-          <th>监测状态</th>
-          <th>最后更新</th>
+          <th>负责医生</th>
+          <th>当前疼痛指数</th>
+          <th>最后更新时间</th>
           <th style="text-align: right;">操作</th>
         </tr>
       </thead>
       <tbody>
-        <template v-for="p in patientList" :key="p.id">
+        <template v-for="p in filteredSearchPatientList" :key="p.id">
           <!-- 主信息行：点击整行触发详情展示 -->
           <tr class="case-row" :class="{ 'is-active': isShowHistory[p.id] }" @click="togglePainHistory(p.id)">
+            <td class="patient-name-cell">
+              <span>{{ p.name }}</span>
+            </td>
             <td class="patient-name-cell">
               <span>{{ p.name }}</span>
             </td>
@@ -234,24 +228,27 @@
           </td>
 
           <td>
-            <div v-if="item.role === 'doctor'">
+            <div v-if="item.role === 'client'">
               {{ item.dept || '内科' }} - {{ item.title || '主治医师' }}
             </div>
-            <div v-else>
+            <div v-if="item.role === 'pending'">
+              未知
+            </div>
+            <div v-if="item.role === 'admin'">
               系统运维管理岗
             </div>
           </td>
 
           <td>
-            <span :class="['status-tag', item.role === 'admin' ? 'online' : 'offline']">
-              {{ item.role === 'admin' ? '管理端' : '用户端(医生)' }}
+            <span :class="['status-tag', getRoleClass(item.role)]">
+              {{ getRoleName(item.role) }}
             </span>
           </td>
 
           <td class="action-cell">
             <div class="op-wrapper" style="justify-content: flex-end;">
-              <button class="btn-text-primary" @click="handleEdit(item)">分配页面</button>
-              <button class="btn-text-primary" style="color: #ff4d4f" @click="handleDelete(item)">删除</button>
+              <button class="btn-text-primary" @click="handleAssignRole(item)">分配页面</button>
+              <button class="btn-text-primary" style="color: #ff4d4f" @click="handleDeleteUser(item)">删除</button>
             </div>
           </td>
         </tr>
@@ -278,6 +275,7 @@
 import { ref, computed, onMounted, reactive, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import Chart from 'chart.js/auto';
+import { getUserList, deleteUser, changeUserRole, getPatientList, get5PatientList } from '@/api/admin'
 
 /**
  * 自定义Toast提示 
@@ -299,9 +297,46 @@ const showToast = (options) => {
  */
 const showModal = (options) => {
   return new Promise((resolve) => {
-    // 使用浏览器原生的 confirm，简单直接
-    const result = confirm(`${options.title}\n${options.content}`)
-    resolve({ confirm: result, cancel: !result })
+    // 1. 创建遮罩层
+    const mask = document.createElement('div')
+    mask.style.cssText = `
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.5); z-index: 9998;
+      display: flex; align-items: center; justify-content: center;
+    `
+
+    // 2. 创建弹窗主体
+    const modal = document.createElement('div')
+    modal.style.cssText = `
+      background: #fff; padding: 20px; border-radius: 8px;
+      width: 300px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      text-align: center; font-family: sans-serif;
+    `
+
+    // 3. 填充内容
+    modal.innerHTML = `
+      <div style="font-weight: bold; font-size: 16px; margin-bottom: 10px;">${options.title || '提示'}</div>
+      <div style="font-size: 14px; color: #666; margin-bottom: 20px;">${options.content || ''}</div>
+      <div style="display: flex; justify-content: space-around;">
+        <button id="modal-cancel" style="padding: 6px 16px; border: 1px solid #ddd; background: #fff; border-radius: 4px; cursor: pointer;">${options.cancelText || '取消'}</button>
+        <button id="modal-confirm" style="padding: 6px 16px; border: none; background: #0052D9; color: #fff; border-radius: 4px; cursor: pointer;">${options.confirmText || '确定'}</button>
+      </div>
+    `
+
+    mask.appendChild(modal)
+    document.body.appendChild(mask)
+
+    // 4. 绑定事件
+    const closeModal = (result) => {
+      document.body.removeChild(mask)
+      resolve(result)
+    }
+
+    mask.querySelector('#modal-confirm').onclick = () => closeModal({ confirm: true, cancel: false })
+    mask.querySelector('#modal-cancel').onclick = () => closeModal({ confirm: false, cancel: true })
+    
+    // 点击背景也可以关闭（可选）
+    mask.onclick = (e) => { if(e.target === mask) closeModal({ confirm: false, cancel: false }) }
   })
 }
 
@@ -310,6 +345,9 @@ const router = useRouter()
 const currentTab = ref('dashboard')
 const activeFilter = ref('all')
 const patientList = ref([])
+const searchQuery = ref('') // 用于绑定搜索框输入
+const activeSearch = ref('') // 实际生效的搜索关键词
+
 
 const menuItems = [
   { id: 'dashboard', name: '工作台', icon: 'fa-th-large' },
@@ -332,13 +370,36 @@ const filterOptions = [
   { key: 'severe', label: '重度 (≥7)' }
 ]
 
+// 病人搜索筛选逻辑
+const filteredSearchPatientList = computed(() => {
+  if (!patientList.value) return []
+  
+  // 1. 首先根据搜索关键词过滤 (支持 ID 或 姓名)
+  let result = patientList.value.filter(p => {
+    const searchLower = activeSearch.value.trim().toLowerCase()
+    return p.name.toLowerCase().includes(searchLower) || p.id.includes(searchLower)
+  })
+  
+  return result
+})
+
+// --- 添加按钮处理函数 ---
+const handleSearch = () => {
+  activeSearch.value = searchQuery.value // 只有点击查询时才触发实际过滤
+}
+
+const handleReset = () => {
+  searchQuery.value = ''
+  activeSearch.value = '' // 清空后自动回到原界面
+}
+
 const currentDate = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
 
 // 计算属性
 const onlineCount = computed(() => patientList.value.filter(p => p.online).length)
 const severeCount = computed(() => patientList.value.filter(p => p.lastPainLevel >= 7).length)
 
-// 筛选逻辑
+// 疼痛筛选逻辑（待改）
 const filteredPatientList = computed(() => {
   if (!patientList.value) return []
   switch (activeFilter.value) {
@@ -353,49 +414,144 @@ const filteredPatientList = computed(() => {
   }
 })
 
-// 模拟加载数据 (保持原有逻辑)
-onMounted(() => {
-  patientList.value = [
-      { 
-        id: '001', 
-        name: 'patient001', 
-        online: true, 
-        lastPainLevel: 3,
-        updateTime: '刚刚',
-        painHistory: [2.5, 2.8, 3.0, 2.9, 3.1, 2.7, 3.0, 2.8, 2.9, 3.0]
-      },
-      { 
-        id: '002', 
-        name: 'patient002', 
-        online: false, 
-        lastPainLevel: 0,
-        updateTime: '10分钟前',
-        painHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-      },
-      { 
-        id: '003', 
-        name: 'patient003', 
-        online: true, 
-        lastPainLevel: 7,
-        updateTime: '3分钟前',
-        painHistory: [5.0, 5.5, 6.0, 6.5, 7.0, 7.2, 7.0, 6.8, 7.0, 7.0]
-      },
-      { 
-        id: '004', 
-        name: 'patient004', 
-        online: true, 
-        lastPainLevel: 8.5,
-        updateTime: '1分钟前',
-        painHistory: [6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 8.3, 8.5, 8.4, 8.5]
-      }
-    ]
-})
-
 
 const getPainLevelClass = (level) => level >= 7 ? 'level-high' : (level >= 3 ? 'level-mid' : 'level-low')
 
-const logout = () => { if(confirm('确定退出系统？')) router.push('/') }
 
+// 2. 账户管理界面
+const accountList = ref([]) // 账户管理列表
+
+// 定义适配函数
+const getRoleName = (role) => {
+  if (role === 'admin') return '管理端';
+  if (role === 'client') return '用户端(医生)';
+  if (role === 'pending') return '待审核';
+  return '未知';
+}
+
+const getRoleClass = (role) => {
+  if (role === 'admin') return 'online';
+  return 'offline';
+}
+
+const fetchUserList = async () => {
+  try {
+    // 1. 调用刚才定义的接口函数
+    const res = await getUserList()
+    
+    // 2. 根据 api.md 4.1 节，后端返回的结构是 { code: 200, data: [...] }
+    if (res && res.code === 200 && Array.isArray(res.data)) {
+      
+      // A. 处理“账户管理”列表：包含所有人 (admin, client, pending)
+      accountList.value = res.data.map(u => ({
+        id: u.id,
+        realName: u.username,
+        role: u.role,
+        // 根据角色简单区分显示
+        dept: u.role === 'admin' ? '信息科' : '临床科室',
+        title: u.role === 'admin' ? '管理员' : '医护人员'
+      }))
+
+      // B. 处理“工作台”监控列表：只保留角色为 client 的人
+      patientList.value = res.data
+        .filter(u => u.role === 'client')
+        .map(u => ({
+          id: u.id,
+          name: u.username,
+          online: false, // 初始设为离线
+          lastPainLevel: 0,
+          updateTime: '尚未更新',
+          painHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] // 预留10位绘图数据
+        }))
+        
+      console.log("账户数据加载成功:", accountList.value.length, "条")
+    }
+  } catch (error) {
+    // request.js 已经帮你 alert 错误了，这里只需要记录日志即可
+    console.error("fetchUserList error:", error)
+  }
+}
+
+const handleAssignRole = async (user) => {
+  // 1. 调用你项目中已有的 showModal
+  // 根据你之前删除逻辑的用法，它会返回一个包含 confirm 和 cancel 状态的对象
+  const res = await showModal({
+    title: '角色分配',
+    content: `请选择用户 "${user.realName}" 的新角色：`,
+    confirmText: '管理员(admin)',
+    cancelText: '普通用户(client)'
+  })
+
+  // 2. 判断用户点了哪个按钮
+  let newRole = ''
+  if (res.confirm) {
+    newRole = 'admin'
+  } else if (res.cancel) {
+    newRole = 'client'
+  } else {
+    return // 用户点背景关闭或点击了其他取消方式，直接返回
+  }
+
+  // 3. 执行请求逻辑
+  try {
+    const response = await changeUserRole(user.id, newRole)
+    if (response.code === 200) {
+      // 调用你项目已有的 showToast
+      showToast({ title: '修改成功' })
+      // 刷新列表
+      fetchUserList()
+    }
+  } catch (error) {
+    console.error("分配角色失败:", error)
+  }
+}
+
+// 删除账号逻辑
+const handleDeleteUser = async (item) => {
+  const res = await showModal({
+    title: '确认删除',
+    content: `确定要删除用户 "${item.realName}" 吗？`
+  })
+
+  if (res.confirm) {
+    try {
+      const response = await deleteUser(item.id) // 调用 admin.js 里的方法
+      if (response.code === 200) {
+        showToast({ title: '删除成功' })
+        // 重新刷新列表
+        fetchUserList()
+      }
+    } catch (error) {
+      // 错误已经在 request.js 统一处理了，这里可以保持简洁
+    }
+  }
+}
+
+/*账户管理界面结束*/
+
+
+onMounted(() => {
+  // 页面加载时校验：如果没有 token，直接踢回登录页
+  const token = localStorage.getItem('access_token')
+  if (!token) {
+    router.push('/') // 假设 '/' 是登录页
+    return
+  }
+  fetchUserList()
+})
+
+const logout = () => {
+  if (confirm('确定退出系统？')) {
+    // 1. 清理掉登录时存入的所有标记
+    localStorage.removeItem('access_token')
+    localStorage.removeItem('role')
+    // 如果你之前还存过 refresh_token，也一并清理
+    localStorage.removeItem('refresh_token')
+
+    // 2. 跳转回登录页
+    router.push('/')
+  }
+}
 // 存储每个患者的图表实例，防止重复创建
 const chartInstances = {};
 
@@ -460,94 +616,6 @@ const getPainLevelColor = (level) => {
   if (level >= 3) return '#f59e0b'; // 中度
   return '#10b981'; // 轻微
 };
-
-
-// ... 其余逻辑（handleDeleteUser, handleSimpleAdd）
-// 删除用户逻辑
-const handleDeleteUser = async (targetUsername) => {
-  const res = await showModal({
-    title: '确认删除',
-    content: `确定要删除用户 "${targetUsername}" 吗？此操作不可撤销。`
-  })
-
-  if (res.confirm) {
-    try {
-      const response = await fetch('http://127.0.0.1:5000/api/auth/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          current_user: 'admin', // 根据要求固定为 admin 或从 store 获取
-          username: targetUsername
-        })
-      })
-
-      if (response.ok) {
-        showToast({ title: '删除成功' })
-        patientList.value = patientList.value.filter(p => p.name !== targetUsername)
-      } else {
-        throw new Error('删除失败')
-      }
-    } catch (error) {
-      showToast({ title: '网络错误或后端异常' })
-    }
-  }
-}
-
-
-
-// --- 账户管理相关逻辑开始 ---
-
-// 1. 定义账号列表数据
-const accountList = ref([
-  {
-    id: '1001',
-    realName: '王建国',
-    role: 'doctor',      // 用户端(医生)
-    dept: '神经内科',
-    title: '主任医师'
-  },
-  {
-    id: '1002',
-    realName: '林管理员',
-    role: 'admin',       // 管理端
-    dept: '信息科',
-    title: '高级运维'
-  },
-  {
-    id: '1003',
-    realName: '张美丽',
-    role: 'doctor',      // 用户端(医生)
-    dept: '康复中心',
-    title: '主治医师'
-  }
-])
-
-// 2. 分配页面/权限逻辑
-const handleEdit = (item) => {
-  const roleText = item.role === 'admin' ? '管理端' : '用户端(医生)';
-  alert(`正在为 [${item.realName}] 配置权限\n当前角色为: ${roleText}\n后续可在此处通过 API 修改角色并重新分配入口页面。`);
-}
-
-// 3. 删除账号逻辑
-const handleDelete = async (item) => {
-  const res = await showModal({
-    title: '确认删除账号',
-    content: `确定要删除账号 "${item.realName}" 吗？此操作不可恢复。`
-  })
-  
-  if (res.confirm) {
-    accountList.value = accountList.value.filter(u => u.id !== item.id)
-    showToast({ title: '账号已移除' })
-  }
-}
-
-// 4. 顶部批量分配按钮
-const handleBatchAssign = () => {
-  showToast({ title: '进入批量分配模式' })
-}
-
-// --- 账户管理相关逻辑结束 ---
-
 
 
 
@@ -628,29 +696,15 @@ const handleBatchAssign = () => {
   border-bottom: 1px solid #e2e8f0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 0 2rem;
 }
 
-.search-bar {
-  background: #f1f5f9;
-  padding: 0.5rem 1rem;
-  border-radius: 20px;
-  display: flex;
-  align-items: center;
-  width: 300px;
-}
-.search-bar input {
-  background: transparent;
-  border: none;
-  margin-left: 8px;
-  outline: none;
-  font-size: 0.9rem;
-}
 
 .user-info {
   display: flex;
   align-items: center;
+  justify-content: right;
   gap: 15px;
 }
 .avatar {
