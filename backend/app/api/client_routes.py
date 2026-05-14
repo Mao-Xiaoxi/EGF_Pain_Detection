@@ -105,18 +105,37 @@ def detect_and_save(current_user):
         if ai_response.status_code != 200:
             return jsonify(code=500, msg="AI服务错误", error=ai_result), 500
 
-        # 3. 结果返回
+        # 3. 保存检测记录
         pain_level = ai_result.get('pain_level', 0)
+        prob = ai_result.get('prob', [])
+        details = ai_result.get('details', {})
+        medical_advice = (
+            f"疼痛等级: {pain_level} | "
+            f"ECG预测: {details.get('ecg', {}).get('pain_level', 'N/A')} | "
+            f"GSR预测: {details.get('gsr', {}).get('pain_level', 'N/A')} | "
+            f"面部预测: {details.get('facial', {}).get('pain_level', 'N/A')}"
+        )
+        
         record = DetectionRecord(
             user_id=current_user.id,
             patient_id=video.filename,
             detect_results=[float(pain_level)],
-            medical_advice=f"疼痛等级: {pain_level}",
+            medical_advice=medical_advice,
         )
         db.session.add(record)
         db.session.commit()
 
-        return jsonify(code=200, data=ai_result)
+        # 4. 返回完整预测结果
+        return jsonify(
+            code=200,
+            msg="检测完成",
+            data={
+                "record_id": record.id,
+                "patient_id": video.filename,
+                "detect_time": record.detect_time.strftime("%Y-%m-%d %H:%M:%S"),
+                "prediction": ai_result
+            }
+        )
 
     except Exception as e:
         db.session.rollback()

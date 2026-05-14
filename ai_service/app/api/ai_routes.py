@@ -72,7 +72,7 @@ def infer_upload():
         video_file = request.files.get('video')
         ecg_file = request.files.get('ecg')
         gsr_file = request.files.get('gsr')
-        fusion_method = request.files.get('fusion_method')
+        fusion_method = request.form.get('fusion_method')
         
         if not video_file or not ecg_file or not gsr_file:
             return jsonify({"error": "Missing required files"}), 400
@@ -94,7 +94,7 @@ def infer_upload():
                 video_path=video_path,
                 ecg_csv_path=ecg_path,
                 gsr_csv_path=gsr_path,
-                fusion_method = request.files.get('fusion_method')
+                fusion_method=fusion_method
             )
             return jsonify(result)
     except Exception as e:
