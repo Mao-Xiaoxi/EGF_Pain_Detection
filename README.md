@@ -156,3 +156,8 @@ ECG_Pain_Detection/
   - **后端**: 修改 `backend/` 目录下的文件会自动重启Flask服务
   - **前端**: 修改 `frontend/` 目录下的文件会触发Vite热重载
   - **ai_service**:修改`ai_service/`目录下文件会自动重启Flask服务
+- 有依赖更新须重新构建环境
+  ```bash
+  # 重新构建镜像并移除旧镜像
+  docker-compose up (-d) --build --remove-orphans
+  ```

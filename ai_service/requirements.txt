@@ -6,4 +6,5 @@ torch==2.10.0
 torchvision==0.25.0
 ultralytics==8.4.21
 insightface==0.7.3
+onnxruntime==1.21.0
 pandas==2.2.2

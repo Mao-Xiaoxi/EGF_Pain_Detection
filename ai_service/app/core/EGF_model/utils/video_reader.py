@@ -1,10 +1,10 @@
 import numpy as np
-from facecrop import extract_face_tensors
+from .facecrop import extract_face_tensors
 
 
 def read_video(video_path, frames=75, size=224):
     """
-    调用 OpenFace 提取人脸 
+    提取人脸
     输出(frames, 3, 224, 224) 格式
     """
     # 按帧数估算时长（30fps）
