@@ -1,13 +1,6 @@
 // src/api/admin.js
 import request from '@/utils/request'
 
-// // 对应 3.1 获取用户列表
-// export function getUserList() {
-//   return request({
-//     url: '/api/admin/users',
-//     method: 'get'
-//   })
-// }
 
 // 对应 3.4 删除用户
 export function deleteUser(userId) {
@@ -39,5 +32,21 @@ export function changeUserRole(userId, role) {
     url: `/admin/user/change-role/${userId}`,
     method: 'post',
     data: { role }
+  })
+}
+
+// 获取病人列表
+export function getPatientList() {
+  return request({
+    url: '/admin/patients',
+    method: 'get'
+  })
+}
+
+// 获取最近5条病人列表
+export function get5PatientList() {
+  return request({
+    url: '/admin/detections/latest',
+    method: 'get'
   })
 }
