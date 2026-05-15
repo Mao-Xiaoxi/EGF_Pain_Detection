@@ -42,20 +42,6 @@ def register_patient(patient_id: str, password: str, name: str = "未知", role:
         return False, f"注册失败：{str(e)}"
 
 
-def delete_patient(patient_id: str):
-    try:
-        user = User.query.filter_by(username=patient_id).first()
-        if not user:
-            return False, "用户不存在"
-
-        db.session.delete(user)
-        db.session.commit()
-        return True, "删除用户成功"
-    except Exception as e:
-        db.session.rollback()
-        return False, f"删除失败：{str(e)}"
-
-
 @jwt_required()
 def get_current_user():
     current_user_username = get_jwt_identity()

@@ -55,6 +55,9 @@ def delete_user(user_id):
     if not user:
         return jsonify(code=404, msg="用户不存在"), 404
 
+    if user.role == User.ROLE_ADMIN:
+        return jsonify(code=403, msg="禁止删除管理员账号"), 403
+
     db.session.delete(user)
     db.session.commit()
 

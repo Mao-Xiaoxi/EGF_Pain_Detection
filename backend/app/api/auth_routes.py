@@ -6,7 +6,6 @@ from ..utils.auth import (
     create_access_token_for_user,
     get_user_by_patient_id,
     register_patient,
-    delete_patient,
     get_current_user,
 )
 from ..utils.permission import admin_required
@@ -93,22 +92,6 @@ def register():
 
     encrypted_password = hash_password(data['password'])
     success, msg = register_patient(data['username'], encrypted_password, name, role)
-    if success:
-        return jsonify(code=200, msg=msg), 200
-    return jsonify(code=400, msg=msg), 400
-
-
-@auth_bp.route('/delete', methods=['POST'])
-@admin_required
-def delete_user():
-    data = request.get_json()
-    if not data or ('username' not in data):
-        return jsonify(code=400, msg="参数错误：需要 username"), 400
-
-    if data['username'] == 'admin':
-        return jsonify(code=403, msg="禁止删除管理员账号"), 403
-
-    success, msg = delete_patient(data.get('username'))
     if success:
         return jsonify(code=200, msg=msg), 200
     return jsonify(code=400, msg=msg), 400
