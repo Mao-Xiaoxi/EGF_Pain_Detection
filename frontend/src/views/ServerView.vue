@@ -50,7 +50,7 @@
               <span class="stat-value">{{ totalMonitoringCount }}</span>
             </div>
             <div class="stat-card">
-              <span class="stat-label">在线监测</span>
+              <span class="stat-label">正常范围</span>
               <span class="stat-value green">{{ normalConditionCount }}</span>
             </div>
             <div class="stat-card">
@@ -282,7 +282,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, reactive, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, reactive, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import Chart from 'chart.js/auto';
 import { getUserList, deleteUser, changeUserRole, getAdminPatientList, getAdminRecentRecords } from '@/api/admin'
@@ -423,47 +423,6 @@ const fetchRecentRecords = async () => {
   } catch (error) {
     console.error('Fetch recent records error:', error)
   }
-  // 2. 模拟最近五条检测记录数据（用于测试下方列表的 Tab 状态切换）
-  // 预期：
-  // 点击“全部患者”：显示全部 5 条
-  // 点击“正常范围”：显示 3 条 (P101, P102, P101再检)
-  // 点击“重度疼痛”：显示 2 条 (P103, P105)
-  recentRecords.value = [
-    {
-      patient_id: "P103",
-      doctor: "王医生",
-      detect_results: 4, // 重度
-      detect_time: "2026-05-16 21:00:00"
-    },
-    {
-      patient_id: "P101",
-      doctor: "张医生",
-      detect_results: 2, // 正常
-      detect_time: "2026-05-16 20:00:00"
-    },
-    {
-      patient_id: "P102",
-      doctor: "李医生",
-      detect_results: 1, // 正常
-      detect_time: "2026-05-16 20:30:00"
-    },
-    {
-      patient_id: "P105",
-      doctor: "刘医生",
-      detect_results: 3, // 重度
-      detect_time: "2026-05-16 19:45:00"
-    },
-    {
-      patient_id: "P101",
-      doctor: "张医生",
-      detect_results: 0, // 正常
-      detect_time: "2026-05-16 19:00:00"
-    }
-  ]
-
-  // ==========================================
-  // 👆 👆 👆 【临时测试数据注入结束】 👆 👆 👆
-  // ==========================================
 }
 
 
@@ -497,31 +456,41 @@ const currentDate = new Date().toLocaleDateString('zh-CN', { year: 'numeric', mo
 const onlineCount = computed(() => patientList.value.filter(p => p.online).length)
 const severeCount = computed(() => patientList.value.filter(p => p.lastPainLevel >= 7).length)
 
-// // 疼痛筛选逻辑（待改）
-// const filteredPatientList = computed(() => {
-//   if (!patientList.value) return []
-//   switch (activeFilter.value) {
-//     case 'mild':
-//       return patientList.value.filter(p => p.lastPainLevel >= 0 && p.lastPainLevel < 3)
-//     case 'moderate':
-//       return patientList.value.filter(p => p.lastPainLevel >= 3 && p.lastPainLevel < 7)
-//     case 'severe':
-//       return patientList.value.filter(p => p.lastPainLevel >= 7)
-//     default:
-//       return patientList.value
-//   }
-// })
-
-
 
 const getPainLevelClass = (level) => level >= 3 ? 'level-high' : 'level-low'
+
+// 定时器引用（用于清除定时）
+let refreshTimer = null;
+
+onMounted(async () => {
+  // 页面加载时校验：如果没有 token，直接踢回登录页
+  const token = localStorage.getItem('access_token')
+  if (!token) {
+    router.push('/') // 假设 '/' 是登录页
+    return
+  }
+  fetchRecentRecords()
+  fetchPatients()
+  fetchUserList()
+  refreshTimer = setInterval(() => {
+    fetchPatientList();
+  }, 60 * 1000);
+})
+
+// 页面离开时清除定时器
+onBeforeUnmount(() => {
+  if (refreshTimer) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
+});
 
 // 2.病人管理界面
 // 获取病人列表数据
 const fetchPatients = async () => {
   try {
     const res = await getAdminPatientList()
-    if (res.code === 200) {
+    if (res.data && res.code === 200) {
       // 存储新接口返回的 data 数组
       patientList.value = res.data
     } else {
@@ -532,45 +501,7 @@ const fetchPatients = async () => {
     // showToast({ title: '无法连接到后端服务' })
   }
 
-  // 👇 👇 👇 【临时测试代码：强制注入虚拟数据】 👇 👇 👇
-  // 当你测试完毕，后端有数据后，把下面这一段删掉即可
   
-  // 模拟一组包含多次检测记录的病人（包含多级疼痛，用于测试折线图和最新状态）
-  const mockPatient1 = {
-    patient_id: "P001",
-    doctor: "123",
-    total_result: [1, 2, 0, 3, 4], // 历史检测结果，最后一项是 4 (重度疼痛)
-    detect_time: [
-      "2026-05-16 10:00:00",
-      "2026-05-16 11:00:00",
-      "2026-05-16 12:00:00",
-      "2026-05-16 13:00:00",
-      "2026-05-16 14:00:00" // 最新更新时间
-    ]
-  };
-
-  // 模拟一组完全没有检测记录的空数据病人（用于测试健壮性，防止前端因零数据崩溃）
-  const mockPatient2 = {
-    patient_id: "P002",
-    doctor: "123",
-    total_result: [], // 数组为空
-    detect_time: []   // 时间为空
-  };
-
-  // 模拟一组只有单次检测记录的病人
-  const mockPatient3 = {
-    patient_id: "P003",
-    doctor: "123",
-    total_result: [2], // 最后一项是 2 (中度疼痛)
-    detect_time: ["2026-05-16 15:30:00"]
-  };
-
-  // 强行覆盖前端状态机
-  patientList.value = [mockPatient1, mockPatient2, mockPatient3];
-  // totalPatientsCount.value = patientList.value.length; // 工作台患者总数显示 3
-
-  // 👆 👆 👆 【临时测试代码结束】 👆 👆 👆
-
 }
 // 病人筛选逻辑
 const filteredPatientList = computed(() => {
@@ -619,18 +550,6 @@ const fetchUserList = async () => {
         title: u.role === 'admin' ? '管理员' : '医护人员'
       }))
 
-      // // B. 处理“工作台”监控列表：只保留角色为 client 的人
-      // patientList.value = res.data
-      //   .filter(u => u.role === 'client')
-      //   .map(u => ({
-      //     id: u.id,
-      //     name: u.username,
-      //     online: false, // 初始设为离线
-      //     lastPainLevel: 0,
-      //     updateTime: '尚未更新',
-      //     painHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] // 预留10位绘图数据
-      //   }))
-        
       console.log("账户数据加载成功:", accountList.value.length, "条")
     }
   } catch (error) {
@@ -697,17 +616,18 @@ const handleDeleteUser = async (item) => {
 /*账户管理界面结束*/
 
 
-onMounted(() => {
-  // 页面加载时校验：如果没有 token，直接踢回登录页
-  const token = localStorage.getItem('access_token')
-  if (!token) {
-    router.push('/') // 假设 '/' 是登录页
-    return
-  }
-  fetchRecentRecords()
-  fetchPatients()
-  fetchUserList()
-})
+
+// onMounted(async () => {
+//   userStore.initUser();
+
+//   // 页面加载时立即获取一次
+//   fetchPatientList();
+
+//   // 🔥 每分钟自动刷新一次（60 * 1000 毫秒）
+//   refreshTimer = setInterval(() => {
+//     fetchPatientList();
+//   }, 60 * 1000);
+// });
 
 const logout = () => {
   if (confirm('确定退出系统？')) {
@@ -758,10 +678,11 @@ const togglePainHistory = async (id) => {
           label: '疼痛指数',
           data: patient.total_result && patient.total_result.length > 0 ? [...patient.total_result] : [0], // 纵坐标数据
           borderColor: getPainLevelColor(lastLevel),
-          backgroundColor: 'rgba(0, 82, 217, 0.05)',
-          borderWidth: 2,
-          pointRadius: 3,
-          pointHoverRadius: 5,
+          backgroundColor: 'rgba(0, 82, 217, 0.08)',
+          borderWidth: 3,
+          pointRadius: 5,
+          pointHoverRadius: 7,
+          pointBorderColor: '#ffffff',
           fill: true,
           // tension: 0.4 // 使线条圆滑
         }]
@@ -772,6 +693,7 @@ const togglePainHistory = async (id) => {
         plugins: {
           legend: { display: false } // 隐藏顶部图例
         },
+        drawActiveElementsOnTop: true,
         scales: {
           y: {
             beginAtZero: true,

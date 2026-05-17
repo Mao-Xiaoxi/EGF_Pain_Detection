@@ -74,8 +74,8 @@
                 <span class="stat-value">{{ totalPatientsCount }}</span>
               </div>
               <div class="stat-card">
-                <span class="stat-label">今日已检测</span>
-                <span class="stat-value">12</span>
+                <span class="stat-label">总检测次数</span>
+                <span class="stat-value">{{ totalDetectedCount }}</span>
               </div>
             </div>
           </section>
@@ -136,7 +136,7 @@
             <td class="action-cell">
               <div class="op-wrapper">
                 <!-- .stop 阻止冒泡，防止触发整行的点击展开事件 -->
-                <!-- <button class="btn-text-danger" @click.stop="handleDeleteUser(p.patient_id)">删除</button> -->
+                <button class="btn-text-danger" @click.stop="handleDeleteUser(p.patient_id)">删除</button>
                 <div class="divider"></div>
                 <div class="detail-trigger">
                   <span class="view-detail">{{ isShowHistory[p.patient_id] ? '收起详情' : '查看详情' }}</span>
@@ -460,6 +460,18 @@ const fetchPatientList = async () => {
   }
 };
 
+const totalDetectedCount = computed(() => {
+  // 如果列表没有数据，直接返回 0
+  if (!patientList.value || patientList.value.length === 0) return 0;
+  
+  // 累加每个病人的 total_result 长度
+  return patientList.value.reduce((sum, patient) => {
+    // 严谨判断：防止某些特殊情况下后端没吐 total_result 数组
+    const resultCount = Array.isArray(patient.total_result) ? patient.total_result.length : 0;
+    return sum + resultCount;
+  }, 0);
+})
+
 const isShowHistory = reactive({})
 
 // 存储每个患者的图表实例，防止重复创建
@@ -738,7 +750,7 @@ const handleStartAnalysis = async () => {
     console.log('【后端完整返回的数据】:', resData);
 
     if (resData) {
-      // 🚀 核心修正：严格按照控制台打印的路径，精准锁定 resData.data 内部的最终 pain_level
+      // 严格按照控制台打印的路径，精准锁定 resData.data 内部的最终 pain_level
       let returnedPainLevel = undefined;
       
       if (resData.data && resData.data.pain_level !== undefined) {
@@ -749,11 +761,12 @@ const handleStartAnalysis = async () => {
       
       console.log('【提取出来的最终疼痛等级】:', returnedPainLevel);
 
-      // ⚠️ 注意：因为数字 0 在 JS 里是假值，必须用 !== undefined 和 !== null 来做严格判断
+      // 注意：因为数字 0 在 JS 里是假值，必须用 !== undefined 和 !== null 来做严格判断
       if (returnedPainLevel !== undefined && returnedPainLevel !== null) {
         painLevel.value = Number(returnedPainLevel) // 稳稳地赋值 0 给前端变量
         poseResult.value = { code: 200, data: { keypoints: new Array(17) } } 
         showToast({ title: '分析完成' })
+        await fetchPatientList();
         analysisStatus.value = 'finished';
       } else {
         showToast({ title: '后端未透传疼痛等级数据' })
