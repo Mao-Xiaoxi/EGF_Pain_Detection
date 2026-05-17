@@ -71,7 +71,7 @@
             <div class="stat-cards">
               <div class="stat-card">
                 <span class="stat-label">管理患者数</span>
-                <span class="stat-value">{{ patientList.length }}</span>
+                <span class="stat-value">{{ totalPatientsCount }}</span>
               </div>
               <div class="stat-card">
                 <span class="stat-label">今日已检测</span>
@@ -119,40 +119,42 @@
         </tr>
       </thead>
       <tbody>
-        <template v-for="p in filteredPatientList" :key="p.id">
+        <template v-for="p in filteredPatientList" :key="p.patient_id">
           <!-- 主信息行：点击整行触发详情展示 -->
-          <tr class="case-row" :class="{ 'is-active': isShowHistory[p.id] }" @click="togglePainHistory(p.id)">
+          <tr class="case-row" :class="{ 'is-active': isShowHistory[p.patient_id] }" @click="togglePainHistory(p.patient_id)">
             <td class="patient-name-cell">
-              <span>{{ p.name }}</span>
+              <span>{{ p.patient_id }}</span>
             </td>
             <td>
-              <span :class="['status-tag', p.online ? 'online' : 'offline']">
-                {{ p.online ? '正在监测' : '已离线' }}
+              <span class="status-tag" :class="(p.total_result && p.total_result.length > 0 ? p.total_result[p.total_result.length - 1] : 0) >= 3 ? 'offline' : 'online'">
+                最新结果: {{ p.total_result && p.total_result.length > 0 ? p.total_result[p.total_result.length - 1] : 0 }} 级
               </span>
             </td>
-            <td class="text-time">{{ p.updateTime }}</td>
+            <td class="text-time">
+              {{ p.detect_time && p.detect_time.length > 0 ? p.detect_time[p.detect_time.length - 1] : '暂无检测记录' }}
+            </td>
             <td class="action-cell">
               <div class="op-wrapper">
                 <!-- .stop 阻止冒泡，防止触发整行的点击展开事件 -->
-                <button class="btn-text-danger" @click.stop="handleDeleteUser(p.name)">删除</button>
+                <!-- <button class="btn-text-danger" @click.stop="handleDeleteUser(p.patient_id)">删除</button> -->
                 <div class="divider"></div>
                 <div class="detail-trigger">
-                  <span class="view-detail">{{ isShowHistory[p.id] ? '收起详情' : '查看详情' }}</span>
-                  <i class="fa fa-chevron-right expand-icon" :class="{ 'rotated': isShowHistory[p.id] }"></i>
+                  <span class="view-detail">{{ isShowHistory[p.patient_id] ? '收起详情' : '查看详情' }}</span>
+                  <i class="fa fa-chevron-right expand-icon" :class="{ 'rotated': isShowHistory[p.patient_id] }"></i>
                 </div>
               </div>
             </td>
           </tr>
 
           <!-- 疼痛趋势折叠层 -->
-          <tr v-if="isShowHistory[p.id]" class="detail-row">
+          <tr v-if="isShowHistory[p.patient_id]" class="detail-row">
             <td colspan="4">
               <div class="detail-container">
                 <div class="chart-header">
-                  <i class="fa fa-line-chart"></i> 疼痛水平趋势 (实时监测)
+                  <i class="fa fa-line-chart"></i> 疼痛水平趋势 (历史监测)
                 </div>
                 <div class="pain-line-chart-wrapper">
-                  <canvas :id="'painChart-' + p.id"></canvas>
+                  <canvas :id="'painChart-' + p.patient_id"></canvas>
                 </div>
               </div>
             </td>
@@ -168,20 +170,33 @@
           <!-- 实时疼痛监测头部设计 -->
           <section class="welcome-section">
             <h2>实时疼痛监测 👋</h2>
-            <p>当前监测状态：<span :class="poseResult?.code === 200 ? 'text-green' : 'text-gray'">{{ poseResult?.code === 200 ? '正在分析' : '待机中' }}</span></p>
+            <p>当前监测状态：
+              <span :class="{
+                'text-green': analysisStatus === 'analyzing',
+                'text-blue': analysisStatus === 'finished',
+                'text-gray': analysisStatus === 'idle'
+              }">
+                {{ 
+                  analysisStatus === 'analyzing' ? '正在分析...' : 
+                  analysisStatus === 'finished' ? '分析结束' : '待机中' 
+                }}
+              </span>
+            </p>
             
             <div class="stat-cards">
               <!-- 疼痛指数预测卡片 -->
               <div class="stat-card">
                 <span class="stat-label">当前疼痛指数预测</span>
                 <div class="pain-value-row">
-                  <span class="stat-value" :style="{ color: getPainColor() }">{{ painLevel.toFixed(1) }}</span>
-                  <span class="pain-unit">/ 10.0</span>
-                  <span :class="['pain-badge', getPainLevelClass()]">{{ getPainLevelText() }}</span>
+                  <span class="stat-value" :style="{ color: getPainColor() }">
+                    {{ (painLevel !== undefined && painLevel !== null) ? Number(painLevel).toFixed(1) : '0.0' }}
+                  </span>
+                  <span class="pain-unit">/ 4.0</span>
+                  <span :class="['pain-badge', getPainLevelClass()]">{{ getPainLevelText ? getPainLevelText() : '未检测' }}</span>
                 </div>
                 <!-- 进度条 -->
                 <div class="progress-track">
-                  <div class="progress-fill" :style="{ width: `${painLevel * 10}%`, background: getPainColor() }"></div>
+                  <div class="progress-fill" :style="{ width: `${((painLevel || 0) / 4) * 100}%`, background: getPainColor() }"></div>
                 </div>
               </div>
 
@@ -326,12 +341,14 @@ const displayMenuItems = computed(() => {
 })
 
 const patientList = ref([])
+const totalPatientsCount = ref(0)
 const searchQuery = ref('') // 用于绑定搜索框输入
 const activeSearch = ref('') // 实际生效的搜索关键词
 
 // 疼痛分析相关状态
 const painLevel = ref(0.0)
 const poseResult = ref({ code: 0, data: { keypoints: [] } })
+const analysisStatus = ref('idle') // 可选值：'idle' (待机)、'analyzing' (分析中)、'finished' (分析结束)
 const videoUrl = ref(null)
 const hasGsrData = ref(false)
 const hasEcgData = ref(false)
@@ -372,10 +389,10 @@ const gsrFileInput = ref(null)
 const filteredPatientList = computed(() => {
   if (!patientList.value) return []
   
-  // 1. 首先根据搜索关键词过滤 (支持 ID 或 姓名)
+  // 根据搜索关键词过滤 (支持 ID 或 姓名)
   let result = patientList.value.filter(p => {
     const searchLower = activeSearch.value.trim().toLowerCase()
-    return p.name.toLowerCase().includes(searchLower) || p.id.includes(searchLower)
+    return p.patient_id.toLowerCase().includes(searchLower)
   })
 
   return result
@@ -400,43 +417,65 @@ const severeCount = computed(() => patientList.value.filter(p => p.lastPainLevel
 
 
 // 模拟加载数据 (保持原有逻辑)
-onMounted(() => {
+onMounted(async () => {
   userStore.initUser();
 
-  patientList.value = [
-      { 
-        id: '001', 
-        name: 'patient001', 
-        online: true, 
-        lastPainLevel: 3,
-        updateTime: '刚刚',
-        painHistory: [2.5, 2.8, 3.0, 2.9, 3.1, 2.7, 3.0, 2.8, 2.9, 3.0]
-      },
-      { 
-        id: '002', 
-        name: 'patient002', 
-        online: false, 
-        lastPainLevel: 0,
-        updateTime: '10分钟前',
-        painHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-      },
-      { 
-        id: '003', 
-        name: 'patient003', 
-        online: true, 
-        lastPainLevel: 7,
-        updateTime: '3分钟前',
-        painHistory: [5.0, 5.5, 6.0, 6.5, 7.0, 7.2, 7.0, 6.8, 7.0, 7.0]
-      },
-      { 
-        id: '004', 
-        name: 'patient004', 
-        online: true, 
-        lastPainLevel: 8.5,
-        updateTime: '1分钟前',
-        painHistory: [6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 8.3, 8.5, 8.4, 8.5]
+  try {
+    // 发起 GET 请求获取病人列表
+    const response = await axios.get('/api/client/patients', {
+      headers: {
+        Authorization: 'Bearer ' + userStore.token
       }
+    })
+    
+    if (response.data && response.data.code === 200) {
+      // 存储后端返回的病人数组
+      patientList.value = response.data.data
+      // 存储后端返回的患者总数
+      totalPatientsCount.value = response.data.total_patients
+    } else {
+      showToast({ title: response.data.msg || '获取数据失败' })
+    }
+  } catch (error) {
+    console.error('Fetch patients error:', error)
+    // showToast({ title: '无法连接到后端服务' })
+  }
+  
+  // 👇 👇 👇 【临时测试代码：强制注入虚拟数据】 👇 👇 👇
+  // 当你测试完毕，后端有数据后，把下面这一段删掉即可
+  
+  // 模拟一组包含多次检测记录的病人（包含多级疼痛，用于测试折线图和最新状态）
+  const mockPatient1 = {
+    patient_id: "P001",
+    total_result: [1, 2, 0, 3, 4], // 历史检测结果，最后一项是 4 (重度疼痛)
+    detect_time: [
+      "2026-05-16 10:00:00",
+      "2026-05-16 11:00:00",
+      "2026-05-16 12:00:00",
+      "2026-05-16 13:00:00",
+      "2026-05-16 14:00:00" // 最新更新时间
     ]
+  };
+
+  // 模拟一组完全没有检测记录的空数据病人（用于测试健壮性，防止前端因零数据崩溃）
+  const mockPatient2 = {
+    patient_id: "P002",
+    total_result: [], // 数组为空
+    detect_time: []   // 时间为空
+  };
+
+  // 模拟一组只有单次检测记录的病人
+  const mockPatient3 = {
+    patient_id: "P003",
+    total_result: [2], // 最后一项是 2 (中度疼痛)
+    detect_time: ["2026-05-16 15:30:00"]
+  };
+
+  // 强行覆盖前端状态机
+  patientList.value = [mockPatient1, mockPatient2, mockPatient3];
+  totalPatientsCount.value = patientList.value.length; // 工作台患者总数显示 3
+
+  // 👆 👆 👆 【临时测试代码结束】 👆 👆 👆
 })
 
 
@@ -455,7 +494,10 @@ const togglePainHistory = async (id) => {
     // 等待 Vue 渲染出 Canvas 元素
     await nextTick();
     
-    const patient = patientList.value.find(p => p.id === id);
+    const rawPatient = patientList.value.find(p => p.patient_id === id);
+    if (!rawPatient) return;
+    const patient = { ...rawPatient };
+    
     const ctx = document.getElementById(`painChart-${id}`).getContext('2d');
 
     // 如果已有实例则销毁，确保重绘
@@ -463,22 +505,27 @@ const togglePainHistory = async (id) => {
       chartInstances[id].destroy();
     }
 
+    // 计算最后一次的疼痛等级，用于判定线条颜色
+    const lastLevel = patient.total_result && patient.total_result.length > 0 
+      ? patient.total_result[patient.total_result.length - 1] 
+      : 0;
+
     // 初始化折线图
     chartInstances[id] = new Chart(ctx, {
       type: 'line',
       data: {
-        // 横坐标设为时间点（最近10次记录）
-        labels: ['10m', '9m', '8m', '7m', '6m', '5m', '4m', '3m', '2m', '1m'],
+        // 横坐标使用对应的检测时间数组，若为空则给个默认提示
+        labels: patient.detect_time && patient.detect_time.length > 0 ? [...patient.detect_time] : ['无数据'],
         datasets: [{
           label: '疼痛指数',
-          data: patient.painHistory, // 纵坐标数据
-          borderColor: getPainLevelColor(patient.lastPainLevel),
+          data: patient.total_result && patient.total_result.length > 0 ? [...patient.total_result] : [0], // 纵坐标数据
+          borderColor: getPainLevelColor(lastLevel),
           backgroundColor: 'rgba(0, 82, 217, 0.05)',
           borderWidth: 2,
           pointRadius: 3,
           pointHoverRadius: 5,
           fill: true,
-          tension: 0.4 // 使线条圆滑
+          // tension: 0.4 // 使线条圆滑
         }]
       },
       options: {
@@ -490,11 +537,18 @@ const togglePainHistory = async (id) => {
         scales: {
           y: {
             beginAtZero: true,
-            max: 10, // 疼痛指数最高为 10
-            ticks: { stepSize: 2 }
+            max: 5, // 💡 根据后端文档，疼痛范围变更为 0-4
+            ticks: { 
+              stepSize: 1,
+              callback: function(value) { return '级' + value; } // 格式化刻度
+            }
           },
           x: {
-            grid: { display: false }
+            grid: { display: false },
+            ticks: {
+              maxRotation: 15, // 防止时间太长重叠，微旋
+              font: { size: 10 }
+            }
           }
         }
       }
@@ -504,8 +558,8 @@ const togglePainHistory = async (id) => {
 
 // 辅助函数：根据最后一次疼痛等级获取颜色
 const getPainLevelColor = (level) => {
-  if (level >= 7) return '#ef4444'; // 重度
-  if (level >= 3) return '#f59e0b'; // 中度
+  if (level >= 3) return '#ef4444'; // 重度
+  if (level >= 1) return '#f59e0b'; // 中度
   return '#10b981'; // 轻微
 };
 
@@ -668,7 +722,8 @@ const isAnalyzing = ref(false) // 是否正在请求后端
 
 // 计算属性：判断是否三个文件都已上传
 const canStartAnalysis = computed(() => {
-  return isNameLocked.value && videoUrl.value && hasGsrData.value && hasEcgData.value
+  // return isNameLocked.value && videoUrl.value && hasGsrData.value && hasEcgData.value
+  return videoUrl.value && hasGsrData.value && hasEcgData.value
 })
 
 // 处理后端连接请求
@@ -677,6 +732,8 @@ const handleStartAnalysis = async () => {
 
   isAnalyzing.value = true;
   showToast({ title: '正在连接后端分析引擎...' });
+
+  analysisStatus.value = 'analyzing';
 
   // 1. 创建表单数据对象
   const formData = new FormData()
@@ -689,7 +746,7 @@ const handleStartAnalysis = async () => {
   try {
     // 2. 发起 POST 请求 (假设后端地址是 http://localhost:5000)
     // 注意：实际开发中，基础路径通常配置在 axios 的配置文件里
-    const response = await axios.post('/api/client/detection/infer', formData, {
+    const response = await axios.post('/api/client/detection/infer-upload', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
         // 👇 加上这一行，从 userStore 取 token
@@ -697,16 +754,36 @@ const handleStartAnalysis = async () => {
       }
     })
 
-    // 3. 处理后端返回的结果
-    // 文档显示成功返回：{ "pain_level": 2, "prob": [...] }
-    if (response.data) {
-      painLevel.value = response.data.pain_level // 更新前端显示的疼痛等级
-      poseResult.value = { code: 200, data: { keypoints: new Array(17) } } // 模拟姿态结果更新
-      showToast({ title: '分析完成' })
+    // 3. 处理中转后返回的结果
+    const resData = response.data;
+    console.log('【后端完整返回的数据】:', resData);
+
+    if (resData) {
+      // 🚀 核心修正：严格按照控制台打印的路径，精准锁定 resData.data 内部的最终 pain_level
+      let returnedPainLevel = undefined;
+      
+      if (resData.data && resData.data.pain_level !== undefined) {
+        returnedPainLevel = resData.data.pain_level; // 这样能精准拿到内层的 0
+      } else if (resData.pain_level !== undefined) {
+        returnedPainLevel = resData.pain_level;
+      }
+      
+      console.log('【提取出来的最终疼痛等级】:', returnedPainLevel);
+
+      // ⚠️ 注意：因为数字 0 在 JS 里是假值，必须用 !== undefined 和 !== null 来做严格判断
+      if (returnedPainLevel !== undefined && returnedPainLevel !== null) {
+        painLevel.value = Number(returnedPainLevel) // 稳稳地赋值 0 给前端变量
+        poseResult.value = { code: 200, data: { keypoints: new Array(17) } } 
+        showToast({ title: '分析完成' })
+        analysisStatus.value = 'finished';
+      } else {
+        showToast({ title: '后端未透传疼痛等级数据' })
+      }
     }
   } catch (error) {
     console.error('API Error:', error)
     showToast({ title: '分析失败，请检查后端服务' })
+    analysisStatus.value = 'idle';
   } finally {
     isAnalyzing.value = false
   }
@@ -715,7 +792,6 @@ const handleStartAnalysis = async () => {
 
 
 const logout = () => { if(confirm('退出系统？')) router.push('/') }
-// const togglePainHistory = (id) => isShowHistory[id] = !isShowHistory[id]
 </script>
 
 <style scoped>
@@ -949,6 +1025,7 @@ const logout = () => { if(confirm('退出系统？')) router.push('/') }
 .welcome-section { margin-bottom: 2rem; }
 .text-green { color: #10b981; font-weight: bold; }
 .text-gray { color: #94a3b8; }
+.text-blue { color: #6996eb; font-weight: bold; }
 .stat-cards { display: flex; gap: 20px; margin-top: 1.5rem; }
 .stat-card { background: #fff; padding: 1.5rem; border-radius: 12px; border: 1px solid #e2e8f0; flex: 1; }
 .stat-label { color: #64748b; font-size: 0.9rem; }

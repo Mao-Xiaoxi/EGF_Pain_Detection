@@ -12,7 +12,6 @@ export function deleteUser(userId) {
 
 
 /**
- * 对应4.1
  * 获取所有用户列表 (包含 admin, client, pending)
  * 对应接口：GET /api/admin/users
  */
@@ -35,18 +34,21 @@ export function changeUserRole(userId, role) {
   })
 }
 
-// 获取病人列表
-export function getPatientList() {
+
+// 获取系统所有病人数据接口
+export const getAdminPatientList = () => {
   return request({
     url: '/admin/patients',
-    method: 'get'
+    method: 'GET'
   })
 }
 
 // 获取最近5条病人列表
-export function get5PatientList() {
+export const getAdminRecentRecords = () => {
   return request({
     url: '/admin/detections/latest',
-    method: 'get'
+    method: 'GET'
   })
 }
+
+

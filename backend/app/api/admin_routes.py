@@ -55,9 +55,6 @@ def delete_user(user_id):
     if not user:
         return jsonify(code=404, msg="用户不存在"), 404
 
-    if user.role == User.ROLE_ADMIN:
-        return jsonify(code=403, msg="禁止删除管理员账号"), 403
-
     db.session.delete(user)
     db.session.commit()
 
@@ -105,7 +102,7 @@ def create_user():
     ), 200
 
 # ------------------------------
-# 5. 管理员查询所有 patient信息
+# 5. 管理员查询所有 patient_id（去重）
 # ------------------------------
 @admin_bp.route('/patients', methods=['GET'])
 @admin_required
@@ -114,12 +111,14 @@ def get_all_patients():
     获取所有病人信息：
     病人姓名(patient_id)、操作医生、所有检测结果、所有检测时间（按时间先后排序）
     """
+    # 1. 获取所有去重的病人 ID
     distinct_patients = db.session.query(DetectionRecord.patient_id).distinct().all()
     patient_ids = [p[0] for p in distinct_patients]
     
     result = []
     
     for patient_id in patient_ids:
+        # 2. 查询当前病人的 所有检测记录，按时间 正序（最早→最新）
         all_records = (
             DetectionRecord.query
             .filter_by(patient_id=patient_id)
@@ -130,9 +129,11 @@ def get_all_patients():
         if not all_records:
             continue
         
+        # 3. 提取医生信息（取第一条记录的医生即可，同一个病人默认是同一个医生）
         doctor = all_records[0].user
         doctor_name = doctor.username if doctor else "未知医生"
         
+        # 4. 遍历所有记录，收集 所有结果 + 所有时间
         total_results = []
         detect_times = []
         for record in all_records:

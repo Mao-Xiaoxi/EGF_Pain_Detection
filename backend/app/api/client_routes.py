@@ -105,21 +105,29 @@ def detect_and_save(current_user):
         if ai_response.status_code != 200:
             return jsonify(code=500, msg="AI服务错误", error=ai_result), 500
 
-        # 3. 保存检测记录
+        # 3. 适配你提供的AI返回格式 → 存储逻辑
         pain_level = ai_result.get('pain_level', 0)
         prob = ai_result.get('prob', [])
         details = ai_result.get('details', {})
+        
+        # 从details中提取单模态结果
+        ecg_pain = details.get('ecg', {}).get('pain_level', 'N/A')
+        gsr_pain = details.get('gsr', {}).get('pain_level', 'N/A')
+        facial_pain = details.get('facial', {}).get('pain_level', 'N/A')
+
+        # 构建医疗建议（完整存储所有单模态+融合结果）
         medical_advice = (
-            f"疼痛等级: {pain_level} | "
-            f"ECG预测: {details.get('ecg', {}).get('pain_level', 'N/A')} | "
-            f"GSR预测: {details.get('gsr', {}).get('pain_level', 'N/A')} | "
-            f"面部预测: {details.get('facial', {}).get('pain_level', 'N/A')}"
+            f"融合疼痛等级: {pain_level} | "
+            f"ECG疼痛等级: {ecg_pain} | "
+            f"GSR疼痛等级: {gsr_pain} | "
+            f"面部疼痛等级: {facial_pain}"
         )
         
+        # 数据库存储（完全兼容你的模型结构）
         record = DetectionRecord(
             user_id=current_user.id,
             patient_id=video.filename,
-            detect_results=[float(pain_level)],
+            detect_results=[float(pain_level)],  # 保持原有格式
             medical_advice=medical_advice,
         )
         db.session.add(record)
@@ -142,37 +150,47 @@ def detect_and_save(current_user):
         return jsonify(code=500, error=str(e)), 500
     
 # ------------------------------
-# 【医生专用】获取当前医生诊断的所有病人列表（最新结果）
+# 【医生专用】获取当前医生诊断的所有病人列表
 # ------------------------------
 @client_bp.route('/patients', methods=['GET'])
 @token_required  # 必须是登录的医生
 def get_my_patients(current_user):
     """
-    返回当前登录医生的所有病人（去重），包含：病人ID、最新检测结果、检测时间、记录ID
+    返回当前登录医生的所有病人（去重），包含：
+    病人ID、所有检测结果数组、所有检测时间数组（按时间先后排序）
     """
-    # 1. 获取当前医生所有检测记录（按时间最新）
+    # 1. 获取当前医生的所有检测记录
     all_records = DetectionRecord.query.filter_by(
         user_id=current_user.id
-    ).order_by(DetectionRecord.detect_time.desc()).all()
+    ).all()
 
-    # 2. 病人去重（同一个病人只保留最新一条）
+    # 2. 按 patient_id 分组（去重）
     patient_map = {}
     for record in all_records:
-        if record.patient_id not in patient_map:
-            patient_map[record.patient_id] = record
+        pid = record.patient_id
+        if pid not in patient_map:
+            patient_map[pid] = []
+        patient_map[pid].append(record)
 
     # 3. 组装返回数据
     result = []
-    for patient_id, record in patient_map.items():
+    for patient_id, records in patient_map.items():
+        # 按时间正序排序（最早 → 最新）
+        sorted_records = sorted(records, key=lambda x: x.detect_time)
+        
+        # 收集所有结果和时间
+        total_result = [r.detect_results for r in sorted_records]
+        detect_time = [r.detect_time.strftime("%Y-%m-%d %H:%M:%S") for r in sorted_records]
+
         result.append({
-            "id": record.id,                # 检测记录ID
-            "patient_id": patient_id,       # 病人姓名/编号
-            "detect_results": record.detect_results,  # 最新检测结果
-            "detect_time": record.detect_time.strftime("%Y-%m-%d %H:%M:%S")  # 检测时间
+            "patient_id": patient_id,
+            "total_result": total_result,    # 所有检测结果
+            "detect_time": detect_time        # 所有检测时间
         })
 
     return jsonify(
         code=200,
+        total_patients=len(result),
         data=result,
         msg="Get my patients successfully"
     )
