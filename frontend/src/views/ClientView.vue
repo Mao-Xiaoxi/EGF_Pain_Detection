@@ -416,70 +416,49 @@ const severeCount = computed(() => patientList.value.filter(p => p.lastPainLevel
 
 
 
-// 模拟加载数据 (保持原有逻辑)
+// 定时器引用（用于清除定时）
+let refreshTimer = null;
+
 onMounted(async () => {
   userStore.initUser();
 
+  // 页面加载时立即获取一次
+  fetchPatientList();
+
+  // 🔥 每分钟自动刷新一次（60 * 1000 毫秒）
+  refreshTimer = setInterval(() => {
+    fetchPatientList();
+  }, 60 * 1000);
+});
+
+// 页面离开时清除定时器
+onBeforeUnmount(() => {
+  if (refreshTimer) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
+});
+
+// 封装：获取病人列表（真实接口）
+const fetchPatientList = async () => {
   try {
-    // 发起 GET 请求获取病人列表
     const response = await axios.get('/api/client/patients', {
       headers: {
         Authorization: 'Bearer ' + userStore.token
       }
-    })
-    
+    });
+
     if (response.data && response.data.code === 200) {
-      // 存储后端返回的病人数组
-      patientList.value = response.data.data
-      // 存储后端返回的患者总数
-      totalPatientsCount.value = response.data.total_patients
+      // ✅ 只使用真实后端数据
+      patientList.value = response.data.data;
+      totalPatientsCount.value = response.data.total_patients;
     } else {
-      showToast({ title: response.data.msg || '获取数据失败' })
+      showToast({ title: response.data?.msg || '获取数据失败' });
     }
   } catch (error) {
-    console.error('Fetch patients error:', error)
-    // showToast({ title: '无法连接到后端服务' })
+    console.error('Fetch patients error:', error);
   }
-  
-  // 👇 👇 👇 【临时测试代码：强制注入虚拟数据】 👇 👇 👇
-  // 当你测试完毕，后端有数据后，把下面这一段删掉即可
-  
-  // 模拟一组包含多次检测记录的病人（包含多级疼痛，用于测试折线图和最新状态）
-  const mockPatient1 = {
-    patient_id: "P001",
-    total_result: [1, 2, 0, 3, 4], // 历史检测结果，最后一项是 4 (重度疼痛)
-    detect_time: [
-      "2026-05-16 10:00:00",
-      "2026-05-16 11:00:00",
-      "2026-05-16 12:00:00",
-      "2026-05-16 13:00:00",
-      "2026-05-16 14:00:00" // 最新更新时间
-    ]
-  };
-
-  // 模拟一组完全没有检测记录的空数据病人（用于测试健壮性，防止前端因零数据崩溃）
-  const mockPatient2 = {
-    patient_id: "P002",
-    total_result: [], // 数组为空
-    detect_time: []   // 时间为空
-  };
-
-  // 模拟一组只有单次检测记录的病人
-  const mockPatient3 = {
-    patient_id: "P003",
-    total_result: [2], // 最后一项是 2 (中度疼痛)
-    detect_time: ["2026-05-16 15:30:00"]
-  };
-
-  // 强行覆盖前端状态机
-  patientList.value = [mockPatient1, mockPatient2, mockPatient3];
-  totalPatientsCount.value = patientList.value.length; // 工作台患者总数显示 3
-
-  // 👆 👆 👆 【临时测试代码结束】 👆 👆 👆
-})
-
-
-// const getPainLevelClass = (level) => level >= 7 ? 'level-high' : (level >= 3 ? 'level-mid' : 'level-low')
+};
 
 const isShowHistory = reactive({})
 

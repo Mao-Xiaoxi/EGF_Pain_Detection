@@ -25,7 +25,7 @@ services:
       context: ./backend
     container_name: egf-backend-dev
     ports:
-      - "5000:5000"
+      - "9999:5000"
     volumes:
       # 挂载后端代码实现热重载
       - ./backend:/app

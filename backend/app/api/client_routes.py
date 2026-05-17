@@ -78,17 +78,19 @@ def test_save_detection(current_user):
 @token_required
 def detect_and_save(current_user):
     try:
-        # 1. 获取前端上传的文件
         video = request.files.get('video')
         ecg = request.files.get('ecg')
         gsr = request.files.get('gsr')
         fusion_method = request.form.get('fusion_method', 'average')
+        
+        patient_name = request.form.get('patient_name', '').strip()
 
         if not video or not ecg or not gsr:
             return jsonify(code=400, msg="请上传全部文件"), 400
+        if not patient_name:
+            return jsonify(code=400, msg="请输入病人姓名"), 400
 
-        # 2. 直接转发文件给 AI（正确接口！）
-        ai_url = "http://ai_service:5001/ai/infer-upload"
+        ai_url = "http://egf-ai-service:5001/ai/infer-upload"
 
         files = {
             'video': (video.filename, video.read(), video.content_type),
@@ -96,57 +98,34 @@ def detect_and_save(current_user):
             'gsr': (gsr.filename, gsr.read(), gsr.content_type),
         }
 
-        data = {'fusion_method': fusion_method}
+        data = {
+                'fusion_method': fusion_method,
+                 'patient_name': patient_name 
+                }
 
-        # 发送
+        print("successfully saved files, starting prediction...")
         ai_response = requests.post(ai_url, files=files, data=data, timeout=120)
         ai_result = ai_response.json()
 
         if ai_response.status_code != 200:
+            print("AI service error:", ai_result)
             return jsonify(code=500, msg="AI服务错误", error=ai_result), 500
-
-        # 3. 适配你提供的AI返回格式 → 存储逻辑
         pain_level = ai_result.get('pain_level', 0)
-        prob = ai_result.get('prob', [])
-        details = ai_result.get('details', {})
-        
-        # 从details中提取单模态结果
-        ecg_pain = details.get('ecg', {}).get('pain_level', 'N/A')
-        gsr_pain = details.get('gsr', {}).get('pain_level', 'N/A')
-        facial_pain = details.get('facial', {}).get('pain_level', 'N/A')
-
-        # 构建医疗建议（完整存储所有单模态+融合结果）
-        medical_advice = (
-            f"融合疼痛等级: {pain_level} | "
-            f"ECG疼痛等级: {ecg_pain} | "
-            f"GSR疼痛等级: {gsr_pain} | "
-            f"面部疼痛等级: {facial_pain}"
-        )
-        
-        # 数据库存储（完全兼容你的模型结构）
         record = DetectionRecord(
             user_id=current_user.id,
-            patient_id=video.filename,
-            detect_results=[float(pain_level)],  # 保持原有格式
-            medical_advice=medical_advice,
+            patient_id=patient_name, 
+            detect_results=[float(pain_level)],
+            medical_advice=f"疼痛等级: {pain_level}",
         )
+        
         db.session.add(record)
         db.session.commit()
 
-        # 4. 返回完整预测结果
-        return jsonify(
-            code=200,
-            msg="检测完成",
-            data={
-                "record_id": record.id,
-                "patient_id": video.filename,
-                "detect_time": record.detect_time.strftime("%Y-%m-%d %H:%M:%S"),
-                "prediction": ai_result
-            }
-        )
+        return jsonify(code=200, data=ai_result)
 
     except Exception as e:
         db.session.rollback()
+        print("错误详情：", str(e)) 
         return jsonify(code=500, error=str(e)), 500
     
 # ------------------------------
