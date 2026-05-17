@@ -509,7 +509,10 @@ const togglePainHistory = async (id) => {
         labels: patient.detect_time && patient.detect_time.length > 0 ? [...patient.detect_time] : ['无数据'],
         datasets: [{
           label: '疼痛指数',
-          data: patient.total_result && patient.total_result.length > 0 ? [...patient.total_result] : [0], // 纵坐标数据
+          // data: patient.total_result && patient.total_result.length > 0 ? [...patient.total_result] : [0], // 纵坐标数据
+          data: patient.total_result && patient.total_result.length > 0 
+            ? patient.total_result.map(v => Number(v)) 
+            : [0],
           borderColor: getPainLevelColor(lastLevel),
           backgroundColor: 'rgba(0, 82, 217, 0.05)',
           borderWidth: 2,

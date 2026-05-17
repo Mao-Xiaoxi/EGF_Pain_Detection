@@ -473,7 +473,9 @@ onMounted(async () => {
   fetchPatients()
   fetchUserList()
   refreshTimer = setInterval(() => {
-    fetchPatientList();
+    fetchRecentRecords()
+  fetchPatients()
+  fetchUserList()
   }, 60 * 1000);
 })
 
@@ -655,6 +657,7 @@ const togglePainHistory = async (id) => {
     const rawPatient = patientList.value.find(p => p.patient_id === id);
     if (!rawPatient) return;
     const patient = { ...rawPatient };
+    console.log('【当前点击的患者图表原始数据】:', patient);
     
     const ctx = document.getElementById(`painChart-${id}`).getContext('2d');
 
@@ -676,12 +679,15 @@ const togglePainHistory = async (id) => {
         labels: patient.detect_time && patient.detect_time.length > 0 ? [...patient.detect_time] : ['无数据'],
         datasets: [{
           label: '疼痛指数',
-          data: patient.total_result && patient.total_result.length > 0 ? [...patient.total_result] : [0], // 纵坐标数据
+          // data: patient.total_result && patient.total_result.length > 0 ? [...patient.total_result] : [0], // 纵坐标数据
+          data: patient.total_result && patient.total_result.length > 0 
+            ? patient.total_result.map(v => Number(v)) 
+            : [0],
           borderColor: getPainLevelColor(lastLevel),
           backgroundColor: 'rgba(0, 82, 217, 0.08)',
-          borderWidth: 3,
-          pointRadius: 5,
-          pointHoverRadius: 7,
+          borderWidth: 2,
+          pointRadius: 3,
+          pointHoverRadius: 5,
           pointBorderColor: '#ffffff',
           fill: true,
           // tension: 0.4 // 使线条圆滑
@@ -693,7 +699,7 @@ const togglePainHistory = async (id) => {
         plugins: {
           legend: { display: false } // 隐藏顶部图例
         },
-        drawActiveElementsOnTop: true,
+        // drawActiveElementsOnTop: true,
         scales: {
           y: {
             beginAtZero: true,
