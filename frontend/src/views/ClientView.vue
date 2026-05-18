@@ -80,6 +80,7 @@
             </div>
           </section>
          </div>
+
         </section>
 
   
@@ -187,93 +188,60 @@
               <!-- 疼痛指数预测卡片 -->
               <div class="stat-card" style="position: relative;">
                 <span class="stat-label">当前疼痛指数预测</span>
-                <button 
-    class="view-details-btn" 
-    :disabled="!lastAnalysisDetails"
-    @click="isDetailModalShow = true"
-  >
-    <i class="fa fa-info-circle"></i> 查看结果详情
-  </button>
+                <div class="card-actions-top-right">
+                  <button 
+                    class="view-details-btn" 
+                    :disabled="!lastAnalysisDetails"
+                    @click="isDetailModalShow = true"
+                  >
+                    <i class="fa fa-info-circle"></i> 查看结果详情
+                  </button>
+                  <button 
+                    class="reset-analysis-btn" 
+                    :disabled="painLevel === null"
+                    @click="handleResetAnalysis"
+                  >
+                    <i class="fa fa-refresh"></i> 重置检测
+                  </button>
+                </div>
                 <div class="pain-value-row">
-                  <span class="stat-value" :style="{ color: getPainColor() }">
-                    {{ (painLevel !== undefined && painLevel !== null) ? Number(painLevel).toFixed(1) : '0.0' }}
-                  </span>
-                  <span class="pain-unit">/ 4.0</span>
-                  <span :class="['pain-badge', getPainLevelClass()]">{{ getPainLevelText ? getPainLevelText() : '未检测' }}</span>
+                  <template v-if="painLevel !== null">
+                    <span class="stat-value" :style="{ color: getPainColor() }">
+                      {{ Number(painLevel).toFixed(1) }}
+                    </span>
+                    <span class="pain-unit">/ 4.0</span>
+                  </template>
+                  <template v-else>
+                    <span class="stat-value" style="color: #94a3b8; font-size: 1.2rem; font-weight: 500;">待检测</span>
+                  </template>
+                  <span :class="['pain-badge', getPainLevelClass()]">{{ getPainLevelText() }}</span>
                 </div>
                 <!-- 进度条 -->
-                <div class="progress-track">
-                  <div class="progress-fill" :style="{ width: `${((painLevel || 0) / 4) * 100}%`, background: getPainColor() }"></div>
+                <div class="progress-track" v-if="painLevel !== null">
+                  <div class="progress-fill" :style="{ width: `${(painLevel / 4) * 100}%`, background: getPainColor() }"></div>
                 </div>
               </div>
 
-              <div class="stat-card">
+              <div class="stat-card analysis-action-card">
   <span class="stat-label">监测配置与患者信息</span>
-  
   <div class="config-card-content">
-    
-    <div class="form-grid-row">
-      <div class="form-item">
-        <label class="form-item-label">患者姓名</label>
-        <input 
-          type="text" 
-          v-model="targetPatientName" 
-          :disabled="isNameLocked"
-          placeholder="请输入患者真实姓名"
-          class="patient-name-input-v2"
-        />
-      </div>
-      
-      <div class="form-item">
-        <label class="form-item-label">算法融合方法</label>
-        <select 
-          v-model="selectedFusionMethod" 
-          class="fusion-method-select-v2"
-          :disabled="isNameLocked || analysisStatus === 'analyzing'"
-        >
-          <option value="average">average (平均)</option>
-          <option value="weighted">weighted (加权)</option>
-          <option value="vote">vote (投票)</option>
-        </select>
-      </div>
+    <div class="status-tip" style="margin-bottom: 12px;">
+      <i class="fa fa-info-circle"></i>
+      <span>请上传视频、GSR（皮肤电）及 ECG（心电）数据后，点击下方按钮并填写患者信息。</span>
     </div>
-
-    <div class="name-action-buttons-v2">
-      <button 
-        class="btn-confirm-v2"
-        @click="confirmPatientName" 
-        :disabled="isNameLocked"
-      >
-        <i class="fa fa-check"></i> 固定配置与姓名
-      </button>
-      <button 
-        class="btn-reset-v2"
-        @click="resetPatientName"
-        :disabled="analysisStatus === 'analyzing'"
-      >
-        <i class="fa fa-refresh"></i> 重置修改
-      </button>
-    </div>
-
+    <button 
+      class="start-analysis-btn" 
+      :disabled="!canStartAnalysis || isAnalyzing"
+      @click="handleStartAnalysis"
+      style="width: 100%; justify-content: center;"
+    >
+      <i :class="['fa', isAnalyzing ? 'fa-spinner fa-spin' : 'fa-magic']"></i>
+      {{ isAnalyzing ? '正在深度分析中...' : '计算疼痛等级' }}
+    </button>
   </div>
 </div>
             </div>
           </section>
-
-          <div class="analysis-control-bar">
-  <div class="status-tip">
-    <i class="fa fa-info-circle"></i>
-    <span>请确保已输入患者姓名，并上传视频、GSR（皮肤电）及 ECG（心电）数据以获得最准确的分析结果。</span>
-  </div>
-  <button 
-    class="start-analysis-btn" 
-    :disabled="!canStartAnalysis || isAnalyzing"
-    @click="handleStartAnalysis"
-  >
-    <i :class="['fa', isAnalyzing ? 'fa-spinner fa-spin' : 'fa-magic']"></i>
-    {{ isAnalyzing ? '正在深度分析中...' : '计算疼痛等级' }}
-  </button>
-</div>
 
 <div class="monitoring-grid">
 </div>
@@ -304,7 +272,9 @@
               <div class="data-table-container module-card">
                 <div class="card-header-flex">
                   <h3 class="card-title"><i class="fa fa-bolt"></i> 皮肤电信号 (GSR)</h3>
-                  <button class="text-btn" @click="$refs.gsrFileInput.click()">上传 GSR</button>
+                  <button class="primary-btn-sm" @click="$refs.gsrFileInput.click()">
+                    <i class="fa fa-upload"></i> 上传 GSR
+                  </button>
                   <input type="file" ref="gsrFileInput" hidden accept=".csv,.xlsx,.xls" @change="handleGsrUpload">
                 </div>
                 <div class="chart-wrapper">
@@ -319,7 +289,9 @@
               <div class="data-table-container module-card">
                 <div class="card-header-flex">
                   <h3 class="card-title"><i class="fa fa-heartbeat"></i> 心电信号 (ECG)</h3>
-                  <button class="text-btn" @click="$refs.ecgFileInput.click()">上传 ECG</button>
+                  <button class="primary-btn-sm" @click="$refs.ecgFileInput.click()">
+                    <i class="fa fa-upload"></i> 上传 ECG
+                  </button>
                   <input type="file" ref="ecgFileInput" hidden accept=".csv,.xlsx,.xls" @change="handleEcgUpload">
                 </div>
                 <div class="chart-wrapper">
@@ -418,11 +390,64 @@
     </div>
 
           </div>
+
+    <!-- 配置弹窗：点击"计算疼痛等级"后弹出 -->
+    <div v-if="isConfigModalShow" class="modal-mask" @click.self="isConfigModalShow = false">
+      <div class="modal-wrapper" style="max-width: 520px;">
+        <div class="modal-header">
+          <h3><i class="fa fa-cog"></i> 监测配置与患者信息</h3>
+          <button class="close-modal-btn" @click="isConfigModalShow = false">&times;</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="config-form">
+            <div class="form-item">
+              <label class="form-item-label">患者姓名</label>
+              <input
+                type="text"
+                v-model="modalPatientName"
+                placeholder="请输入患者真实姓名"
+                class="patient-name-input-v2"
+              />
+            </div>
+
+            <div class="form-item">
+              <label class="form-item-label">算法融合方法</label>
+              <select
+                v-model="modalFusionMethod"
+                class="fusion-method-select-v2"
+              >
+                <option value="average">average (平均)</option>
+                <option value="weighted">weighted (加权)</option>
+                <option value="vote">vote (投票)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button class="modal-close-btn" style="background: #e2e8f0; color: #64748b; margin-right: 8px;" @click="isConfigModalShow = false" :disabled="isConfigLoading">取消</button>
+          <button class="modal-close-btn" @click="confirmConfigAndStart" :disabled="isConfigLoading">
+            <i v-if="isConfigLoading" class="fa fa-spinner fa-spin"></i>
+            <i v-else class="fa fa-check"></i>
+            {{ isConfigLoading ? '正在分析中...' : '确认并开始分析' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
         </section>
 
 
       </div>
     </main>
+  </div>
+
+  <!-- 页面提示通知 -->
+  <div class="toast-container" v-if="toastMessages.length > 0">
+    <div v-for="msg in toastMessages" :key="msg.id" class="toast-item">
+      <i class="fa fa-info-circle"></i> {{ msg.title }}
+    </div>
   </div>
 </template>
 
@@ -460,7 +485,7 @@ const searchQuery = ref('') // 用于绑定搜索框输入
 const activeSearch = ref('') // 实际生效的搜索关键词
 
 // 疼痛分析相关状态
-const painLevel = ref(0.0)
+const painLevel = ref(null)
 // 控制详情弹窗显示与存储完整返回数据 ======
 const isDetailModalShow = ref(false)
 const lastAnalysisDetails = ref(null) // 存储后端返回的 resData.data
@@ -686,16 +711,19 @@ const getPainLevelColor = (level) => {
 
 // 疼痛显示逻辑助手
 const getPainColor = () => {
+  if (painLevel.value === null) return '#94a3b8' // 灰色：待检测
   if (painLevel.value >= 7) return '#ef4444' // 高
   if (painLevel.value >= 3) return '#f59e0b' // 中
   return '#10b981' // 低
 }
 const getPainLevelText = () => {
+  if (painLevel.value === null) return '待检测'
   if (painLevel.value >= 7) return '重度疼痛'
   if (painLevel.value >= 3) return '中度疼痛'
   return '轻微/无感'
 }
 const getPainLevelClass = () => {
+  if (painLevel.value === null) return 'idle'
   if (painLevel.value >= 7) return 'danger'
   if (painLevel.value >= 3) return 'warning'
   return 'success'
@@ -707,6 +735,11 @@ const targetPatientName = ref('')
 const isNameLocked = ref(false)
 // 用户选择的融合方法变量，默认为 average
 const selectedFusionMethod = ref('average')
+
+// 配置弹窗相关状态
+const isConfigModalShow = ref(false)
+const modalPatientName = ref('')
+const modalFusionMethod = ref('average')
 
 // 确认按钮逻辑
 const confirmPatientName = () => {
@@ -817,16 +850,42 @@ const handleEcgUpload = async (e) => {
 const refreshData = () => {
   if (videoUrl.value) URL.revokeObjectURL(videoUrl.value);
   videoUrl.value = null;
+  rawVideoFile.value = null;
+  rawGsrFile.value = null;
+  rawEcgFile.value = null;
   hasEcgData.value = false;
   hasGsrData.value = false;
-  painLevel.value = 0;
-  if (ecgChartInstance) ecgChartInstance.destroy();
-  if (gsrChartInstance) gsrChartInstance.destroy();
+  painLevel.value = null;
+  lastAnalysisDetails.value = null;
+  analysisStatus.value = 'idle';
+  poseResult.value = { code: 0, data: { keypoints: [] } };
+  targetPatientName.value = '';
+  isNameLocked.value = false;
+  selectedFusionMethod.value = 'average';
+  if (ecgChartInstance) { ecgChartInstance.destroy(); ecgChartInstance = null; }
+  if (gsrChartInstance) { gsrChartInstance.destroy(); gsrChartInstance = null; }
   showToast({ title: '监测数据已清空' });
 }
 
+// 重新检测
+const handleResetAnalysis = () => {
+  refreshData();
+  showToast({ title: '已重置，请重新上传文件并检测' });
+}
+
+const isAnalyzing = ref(false) // 是否正在请求后端
+const isConfigLoading = ref(false) // 弹窗中的加载状态
+const toastMessages = ref([]) // 页面提示消息队列
+let toastTimer = null
+
+// 显示页面提示
 const showToast = (options) => {
-  console.log("Toast:", options.title);
+  const id = Date.now()
+  toastMessages.value.push({ id, title: options.title || '' })
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    toastMessages.value = []
+  }, 3000)
 }
 
 
@@ -837,23 +896,33 @@ onBeforeUnmount(() => {
 })
 
 
-// 模拟计算疼痛等级逻辑
-
-const isAnalyzing = ref(false) // 是否正在请求后端
-
 // 计算属性：判断是否三个文件都已上传
 const canStartAnalysis = computed(() => {
-  // return isNameLocked.value && videoUrl.value && hasGsrData.value && hasEcgData.value
-  return isNameLocked.value && videoUrl.value && hasGsrData.value && hasEcgData.value
+  return videoUrl.value && hasGsrData.value && hasEcgData.value
 })
 
-// 处理后端连接请求
-const handleStartAnalysis = async () => {
+// 处理后端连接请求 - 先弹出配置弹窗
+const handleStartAnalysis = () => {
   if (!canStartAnalysis.value) return;
+  // 将当前值填入弹窗临时变量
+  modalPatientName.value = targetPatientName.value
+  modalFusionMethod.value = selectedFusionMethod.value
+  isConfigModalShow.value = true
+}
 
+// 确认配置并开始分析
+const confirmConfigAndStart = async () => {
+  if (!modalPatientName.value.trim()) {
+    showToast({ title: '请输入患者姓名' })
+    return
+  }
+  // 将弹窗中的值写入实际变量
+  targetPatientName.value = modalPatientName.value.trim()
+  selectedFusionMethod.value = modalFusionMethod.value
+  isNameLocked.value = true
+
+  isConfigLoading.value = true
   isAnalyzing.value = true;
-  showToast({ title: '正在连接后端分析引擎...' });
-
   analysisStatus.value = 'analyzing';
 
   // 1. 创建表单数据对象
@@ -865,42 +934,38 @@ const handleStartAnalysis = async () => {
   formData.append('patient_name', targetPatientName.value.trim())
 
   try {
-    // 2. 发起 POST 请求 (假设后端地址是 http://localhost:5000)
-    // 注意：实际开发中，基础路径通常配置在 axios 的配置文件里
+    // 2. 发起 POST 请求（从 localStorage 取 token，确保不为空）
+    const token = localStorage.getItem('access_token')
     const response = await axios.post('/api/client/detection/infer-upload', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
-        // 👇 加上这一行，从 userStore 取 token
-        Authorization: 'Bearer ' + userStore.token
+        Authorization: 'Bearer ' + token
       }
     })
-
-    // 3. 处理中转后返回的结果
-    const resData = response.data;
+    const resData = response.data
     console.log('【后端完整返回的数据】:', resData);
 
     if (resData) {
-      // 严格按照控制台打印的路径，精准锁定 resData.data 内部的最终 pain_level
       let returnedPainLevel = undefined;
       
       if (resData.data && resData.data.pain_level !== undefined) {
-        returnedPainLevel = resData.data.pain_level; // 这样能精准拿到内层的 0
+        returnedPainLevel = resData.data.pain_level;
       } else if (resData.pain_level !== undefined) {
         returnedPainLevel = resData.pain_level;
       }
       
       console.log('【提取出来的最终疼痛等级】:', returnedPainLevel);
 
-      // 注意：因为数字 0 在 JS 里是假值，必须用 !== undefined 和 !== null 来做严格判断
       if (returnedPainLevel !== undefined && returnedPainLevel !== null) {
-        painLevel.value = Number(returnedPainLevel) // 稳稳地赋值 0 给前端变量
-        // 新增：控制详情弹窗显示与存储完整返回数据
+        painLevel.value = Number(returnedPainLevel)
         lastAnalysisDetails.value = resData.data;
         
         poseResult.value = { code: 200, data: { keypoints: new Array(17) } } 
         showToast({ title: '分析完成' })
         await fetchPatientList();
         analysisStatus.value = 'finished';
+        // 分析成功后才关闭弹窗
+        isConfigModalShow.value = false
       } else {
         showToast({ title: '后端未透传疼痛等级数据' })
       }
@@ -910,6 +975,7 @@ const handleStartAnalysis = async () => {
     showToast({ title: '分析失败，请检查后端服务' })
     analysisStatus.value = 'idle';
   } finally {
+    isConfigLoading.value = false
     isAnalyzing.value = false
   }
 }
@@ -1161,6 +1227,7 @@ const logout = () => { if(confirm('退出系统？')) router.push('/') }
 .pain-badge.success { background: #dcfce7; color: #166534; }
 .pain-badge.warning { background: #fef3c7; color: #92400e; }
 .pain-badge.danger { background: #fee2e2; color: #991b1b; }
+.pain-badge.idle { background: #f1f5f9; color: #64748b; }
 
 /* 进度条 */
 .progress-track { height: 8px; background: #f1f5f9; border-radius: 4px; overflow: hidden; margin-top: 10px; }
@@ -1378,11 +1445,18 @@ canvas { width: 100% !important; height: 100% !important; }
 /* 新增：查看结果详情按钮及弹窗样式
    ========================================================================== */
 
-/* 1. 卡片右上角触发按钮 */
-.view-details-btn {
+/* 1. 卡片右上角按钮组 */
+.card-actions-top-right {
   position: absolute;
   top: 15px;
   right: 15px;
+  display: flex;
+  gap: 8px;
+}
+
+/* 2. 卡片右上角触发按钮（共用基础） */
+.view-details-btn,
+.reset-analysis-btn {
   background: transparent;
   border: 1px solid #0052D9;
   color: #0052D9;
@@ -1395,15 +1469,29 @@ canvas { width: 100% !important; height: 100% !important; }
   display: flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
 }
-.view-details-btn:hover:not(:disabled) {
+.view-details-btn:hover:not(:disabled),
+.reset-analysis-btn:hover:not(:disabled) {
   background: rgba(0, 82, 217, 0.05);
   transform: translateY(-1px);
 }
-.view-details-btn:disabled {
+.view-details-btn:disabled,
+.reset-analysis-btn:disabled {
   border-color: #cbd5e0;
   color: #94a3b8;
   cursor: not-allowed;
+  transform: none;
+}
+/* 重新检测按钮使用灰色边框以与详情按钮区分 */
+.reset-analysis-btn {
+  border-color: #94a3b8;
+  color: #64748b;
+}
+.reset-analysis-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #64748b;
+  color: #334155;
 }
 
 /* 2. 弹窗遮罩层 */
@@ -1698,4 +1786,96 @@ canvas { width: 100% !important; height: 100% !important; }
   cursor: not-allowed;
 }
 
+/* 配置弹窗表单样式 */
+.config-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 8px 0;
+}
+.config-form .form-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.config-form .form-item-label {
+  font-size: 14px;
+  color: #334155;
+  font-weight: 600;
+}
+
+/* 分析操作卡片（替换原 analysis-control-bar） */
+.analysis-action-card .config-card-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 0;
+  height: 100%;
+}
+.analysis-action-card .status-tip {
+  color: #64748b;
+  font-size: 0.9rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.5;
+}
+.analysis-action-card .status-tip i {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.analysis-action-card .start-analysis-btn {
+  background: linear-gradient(135deg, #0052D9 0%, #003eb3 100%);
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 12px rgba(0, 82, 217, 0.3);
+  font-size: 14px;
+  box-sizing: border-box;
+}
+.analysis-action-card .start-analysis-btn:hover:not(:disabled) {
+  box-shadow: 0 6px 15px rgba(0, 82, 217, 0.4);
+}
+.analysis-action-card .start-analysis-btn:disabled {
+  background: #cbd5e0;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* 页面提示通知 Toast */
+.toast-container {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast-item {
+  background: #1e293b;
+  color: #fff;
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-size: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: toast-in 0.3s ease;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 </style>
