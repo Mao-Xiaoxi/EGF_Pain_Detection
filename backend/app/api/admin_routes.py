@@ -192,3 +192,52 @@ def get_latest_5_detections():
         data=result,
         msg="Get latest 5 detections successfully"
     )
+
+# ------------------------------
+# 7. 删除指定病人的所有检测记录
+# ------------------------------
+@admin_bp.route('/patient/delete/<string:patient_id>', methods=['DELETE'])
+@admin_required
+def delete_patient_records(patient_id):
+    """
+    根据 patient_id 删除该病人的所有检测记录
+    ---
+    只删除检测记录，不删除用户
+    """
+    # 1. 查询该病人是否存在检测记录
+    records = DetectionRecord.query.filter_by(patient_id=patient_id).all()
+    
+    if not records:
+        return jsonify(code=404, msg=f"未找到病人 {patient_id} 的检测记录"), 404
+
+    # 2. 删除所有记录
+    for record in records:
+        db.session.delete(record)
+    
+    db.session.commit()
+
+    return jsonify(
+        code=200, 
+        msg=f"病人 {patient_id} 的所有检测记录已删除",
+        deleted_count=len(records)
+    )
+
+# ------------------------------
+# 8. 获取系统患者总数（去重）
+# ------------------------------
+@admin_bp.route('/patients/count', methods=['GET'])
+@admin_required
+def get_patients_count():
+    """
+    获取系统所有患者总数（去重 patient_id）
+    """
+    # 去重统计患者总数
+    count = db.session.query(DetectionRecord.patient_id).distinct().count()
+
+    return jsonify(
+        code=200,
+        data={
+            "total_patients_count": count
+        },
+        msg="获取患者总数成功"
+    )

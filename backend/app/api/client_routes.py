@@ -173,3 +173,65 @@ def get_my_patients(current_user):
         data=result,
         msg="Get my patients successfully"
     )
+
+# ------------------------------
+# 【医生专用】删除指定病人的所有检测记录
+# ------------------------------
+@client_bp.route('/patient/delete/<string:patient_id>', methods=['DELETE'])
+@token_required
+def delete_my_patient(current_user, patient_id):
+    """
+    删除当前登录医生 自己的 某个病人全部检测记录
+    只能删自己的病人，安全隔离
+    """
+    try:
+        # 只删除当前医生的记录（安全！）
+        records = DetectionRecord.query.filter_by(
+            user_id=current_user.id,
+            patient_id=patient_id
+        ).all()
+
+        if not records:
+            return jsonify(code=404, msg="未找到该病人的检测记录"), 404
+
+        # 批量删除
+        for record in records:
+            db.session.delete(record)
+        
+        db.session.commit()
+        return jsonify(
+            code=200,
+            msg=f"病人 {patient_id} 的所有记录已删除",
+            deleted_count=len(records)
+        )
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify(code=500, msg="删除失败", error=str(e)), 500
+
+
+# ------------------------------
+# 【医生专用】删除单条检测记录（按记录ID）
+# ------------------------------
+@client_bp.route('/detection/delete/<int:record_id>', methods=['DELETE'])
+@token_required
+def delete_detection_record(current_user, record_id):
+    """
+    删除单条检测记录，只能删自己的
+    """
+    record = DetectionRecord.query.filter_by(
+        id=record_id,
+        user_id=current_user.id
+    ).first()
+
+    if not record:
+        return jsonify(code=404, msg="记录不存在或无权限删除"), 404
+
+    try:
+        db.session.delete(record)
+        db.session.commit()
+        return jsonify(code=200, msg="检测记录已删除")
+    
+    except Exception as e:
+        db.session.rollback()
+        return jsonify(code=500, msg="删除失败", error=str(e)), 500
