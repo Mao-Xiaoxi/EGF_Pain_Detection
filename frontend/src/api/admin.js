@@ -51,4 +51,14 @@ export const getAdminRecentRecords = () => {
   })
 }
 
-
+/**
+ * 对应 管理端删除病人数据
+ * 接口：DELETE /api/admin/patient/delete/{patient_id}
+ * 说明：由于使用了统一的封装好的 request，它会自动从你本地带上 Bearer Token 鉴权
+ */
+export function deletePatient(patientId) {
+  return request({
+    url: `/admin/patient/delete/${patientId}`,
+    method: 'delete'
+  })
+}

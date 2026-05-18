@@ -185,8 +185,15 @@
             
             <div class="stat-cards">
               <!-- 疼痛指数预测卡片 -->
-              <div class="stat-card">
+              <div class="stat-card" style="position: relative;">
                 <span class="stat-label">当前疼痛指数预测</span>
+                <button 
+    class="view-details-btn" 
+    :disabled="!lastAnalysisDetails"
+    @click="isDetailModalShow = true"
+  >
+    <i class="fa fa-info-circle"></i> 查看结果详情
+  </button>
                 <div class="pain-value-row">
                   <span class="stat-value" :style="{ color: getPainColor() }">
                     {{ (painLevel !== undefined && painLevel !== null) ? Number(painLevel).toFixed(1) : '0.0' }}
@@ -200,34 +207,54 @@
                 </div>
               </div>
 
-              <!-- 特征识别统计卡片 -->
               <div class="stat-card">
-  <span class="stat-label">监测对象姓名</span>
+  <span class="stat-label">监测配置与患者信息</span>
   
-  <div class="name-input-wrapper">
-    <input 
-      type="text" 
-      v-model="targetPatientName" 
-      :disabled="isNameLocked"
-      placeholder="输入患者姓名"
-      class="patient-name-input"
-    />
-  </div>
-  
-  <div class="name-action-buttons">
-    <button 
-      class="btn-confirm"
-      @click="confirmPatientName" 
-      :disabled="isNameLocked"
-    >
-      <i class="fa fa-check"></i> 确认
-    </button>
-    <button 
-      class="btn-reset"
-      @click="resetPatientName"
-    >
-      <i class="fa fa-refresh"></i> 重置
-    </button>
+  <div class="config-card-content">
+    
+    <div class="form-grid-row">
+      <div class="form-item">
+        <label class="form-item-label">患者姓名</label>
+        <input 
+          type="text" 
+          v-model="targetPatientName" 
+          :disabled="isNameLocked"
+          placeholder="请输入患者真实姓名"
+          class="patient-name-input-v2"
+        />
+      </div>
+      
+      <div class="form-item">
+        <label class="form-item-label">算法融合方法</label>
+        <select 
+          v-model="selectedFusionMethod" 
+          class="fusion-method-select-v2"
+          :disabled="isNameLocked || analysisStatus === 'analyzing'"
+        >
+          <option value="average">average (平均)</option>
+          <option value="weighted">weighted (加权)</option>
+          <option value="vote">vote (投票)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="name-action-buttons-v2">
+      <button 
+        class="btn-confirm-v2"
+        @click="confirmPatientName" 
+        :disabled="isNameLocked"
+      >
+        <i class="fa fa-check"></i> 固定配置与姓名
+      </button>
+      <button 
+        class="btn-reset-v2"
+        @click="resetPatientName"
+        :disabled="analysisStatus === 'analyzing'"
+      >
+        <i class="fa fa-refresh"></i> 重置修改
+      </button>
+    </div>
+
   </div>
 </div>
             </div>
@@ -236,7 +263,7 @@
           <div class="analysis-control-bar">
   <div class="status-tip">
     <i class="fa fa-info-circle"></i>
-    <span>请确保已上传视频、GSR（皮肤电）及 ECG（心电）数据以获得最准确的分析结果。</span>
+    <span>请确保已输入患者姓名，并上传视频、GSR（皮肤电）及 ECG（心电）数据以获得最准确的分析结果。</span>
   </div>
   <button 
     class="start-analysis-btn" 
@@ -303,6 +330,93 @@
                 </div>
               </div>
             </div>
+
+            <div v-if="isDetailModalShow" class="modal-mask" @click.self="isDetailModalShow = false">
+      <div class="modal-wrapper">
+        <div class="modal-header">
+          <h3><i class="fa fa-file-text-o"></i> 多模态疼痛监测详细报告</h3>
+          <button class="close-modal-btn" @click="isDetailModalShow = false">&times;</button>
+        </div>
+        
+        <div class="modal-body" v-if="lastAnalysisDetails">
+          <div class="report-section highlight">
+            <h4 class="section-title"><i class="fa fa-compress"></i> 决策层融合结论 (Fusion)</h4>
+            <table class="report-table">
+              <tr>
+                <td class="lbl">融合计算方法:</td>
+                <td><span class="badge-blue">{{ lastAnalysisDetails.fusion_method || '未知' }}</span></td>
+                <td class="lbl">最终疼痛等级:</td>
+                <td>
+                  <span class="badge-pain" :style="{ backgroundColor: getPainLevelColor(lastAnalysisDetails.pain_level) }">
+                    {{ lastAnalysisDetails.pain_level }}
+                  </span>
+                </td>
+              </tr>
+              <tr>
+                <td class="lbl">综合概率分布:</td>
+                <td colspan="3" class="prob-row">
+                  <div v-for="(p, index) in lastAnalysisDetails.prob" :key="index" class="prob-item">
+                    <span class="p-idx">{{ index }}级:</span>
+                    <span class="p-val">{{ (p * 100).toFixed(1) }}%</span>
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </div>
+
+          <div class="report-section">
+            <h4 class="section-title"><i class="fa fa-pie-chart"></i> 独立模态监测数据 (Sub-models)</h4>
+            
+            <div class="sub-model-grid">
+              <div class="sub-model-card" v-if="lastAnalysisDetails.details?.ecg">
+                <div class="sub-title ecg-border"><i class="fa fa-heartbeat"></i> ECG 心电模型</div>
+                <div class="sub-level">预测等级: <strong>{{ lastAnalysisDetails.details.ecg.pain_level }} 级</strong></div>
+                <div class="sub-prob-title">概率分布:</div>
+                <div class="sub-prob-list">
+                  <div class="sub-prob-line" v-for="(p, idx) in lastAnalysisDetails.details.ecg.prob" :key="idx">
+                    <span>{{ idx }}级</span>
+                    <div class="mini-progress"><div class="mini-fill ecg-bg" :style="{ width: p * 100 + '%' }"></div></div>
+                    <span class="mini-num">{{ (p * 100).toFixed(0) }}%</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sub-model-card" v-if="lastAnalysisDetails.details?.gsr">
+                <div class="sub-title gsr-border"><i class="fa fa-bolt"></i> GSR 皮肤电模型</div>
+                <div class="sub-level">预测等级: <strong>{{ lastAnalysisDetails.details.gsr.pain_level }} 级</strong></div>
+                <div class="sub-prob-title">概率分布:</div>
+                <div class="sub-prob-list">
+                  <div class="sub-prob-line" v-for="(p, idx) in lastAnalysisDetails.details.gsr.prob" :key="idx">
+                    <span>{{ idx }}级</span>
+                    <div class="mini-progress"><div class="mini-fill gsr-bg" :style="{ width: p * 100 + '%' }"></div></div>
+                    <span class="mini-num">{{ (p * 100).toFixed(0) }}%</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sub-model-card" v-if="lastAnalysisDetails.details?.facial">
+                <div class="sub-title facial-border"><i class="fa fa-video-camera"></i> 面部视频模型</div>
+                <div class="sub-level">预测等级: <strong>{{ lastAnalysisDetails.details.facial.pain_level }} 级</strong></div>
+                <div class="sub-prob-title">概率分布:</div>
+                <div class="sub-prob-list">
+                  <div class="sub-prob-line" v-for="(p, idx) in lastAnalysisDetails.details.facial.prob" :key="idx">
+                    <span>{{ idx }}级</span>
+                    <div class="mini-progress"><div class="mini-fill facial-bg" :style="{ width: p * 100 + '%' }"></div></div>
+                    <span class="mini-num">{{ (p * 100).toFixed(0) }}%</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+        
+        <div class="modal-footer">
+          <button class="modal-close-btn" @click="isDetailModalShow = false">返回检测页面</button>
+        </div>
+      </div>
+    </div>
+
           </div>
         </section>
 
@@ -347,6 +461,9 @@ const activeSearch = ref('') // 实际生效的搜索关键词
 
 // 疼痛分析相关状态
 const painLevel = ref(0.0)
+// 控制详情弹窗显示与存储完整返回数据 ======
+const isDetailModalShow = ref(false)
+const lastAnalysisDetails = ref(null) // 存储后端返回的 resData.data
 const poseResult = ref({ code: 0, data: { keypoints: [] } })
 const analysisStatus = ref('idle') // 可选值：'idle' (待机)、'analyzing' (分析中)、'finished' (分析结束)
 const videoUrl = ref(null)
@@ -363,27 +480,6 @@ const ecgFileInput = ref(null)
 const gsrFileInput = ref(null)
 
 
-// 模拟病例列表
-// const filterOptions = [
-//   { key: 'all', label: '全部患者' },
-//   { key: 'mild', label: '轻度 (0-3)' },
-//   { key: 'moderate', label: '中度 (3-7)' },
-//   { key: 'severe', label: '重度 (≥7)' }
-// ]
-// 筛选逻辑
-// const filteredPatientList = computed(() => {
-//   if (!patientList.value) return []
-//   switch (activeFilter.value) {
-//     case 'mild':
-//       return patientList.value.filter(p => p.lastPainLevel >= 0 && p.lastPainLevel < 3)
-//     case 'moderate':
-//       return patientList.value.filter(p => p.lastPainLevel >= 3 && p.lastPainLevel < 7)
-//     case 'severe':
-//       return patientList.value.filter(p => p.lastPainLevel >= 7)
-//     default:
-//       return patientList.value
-//   }
-// })
 
 // 病人筛选逻辑
 const filteredPatientList = computed(() => {
@@ -459,6 +555,35 @@ const fetchPatientList = async () => {
     console.error('Fetch patients error:', error);
   }
 };
+
+// 封装：删除病人记录
+const handleDeleteUser = async (patientId) => {
+  // 1. 友好提示，防止医生误操作
+  if (!confirm(`确定要删除患者 ${patientId} 的全部检测记录吗？此操作不可逆！`)) {
+    return
+  }
+
+  try {
+    // 2. 发起 DELETE 请求，拼接路径参数
+    const response = await axios.delete(`/api/client/patient/delete/${patientId}`, {
+      headers: {
+        Authorization: 'Bearer ' + userStore.token
+      }
+    });
+
+    // 3. 根据后端惯例判断是否成功（通常 code 为 200）
+    if (response.data && (response.data.code === 200 || response.data.code === '200')) {
+      showToast({ title: response.data.msg || '删除成功' });
+      // 4. 重新拉取最新的病人列表，刷新前端页面数据
+      await fetchPatientList();
+    } else {
+      showToast({ title: response.data?.msg || '删除失败' });
+    }
+  } catch (error) {
+    console.error('Delete patient error:', error);
+    showToast({ title: '删除失败，请检查后端服务' });
+  }
+}
 
 const totalDetectedCount = computed(() => {
   // 如果列表没有数据，直接返回 0
@@ -580,6 +705,8 @@ const getPainLevelClass = () => {
 const targetPatientName = ref('')
 // 用于控制是否锁定输入（true 为锁定，false 为可编辑）
 const isNameLocked = ref(false)
+// 用户选择的融合方法变量，默认为 average
+const selectedFusionMethod = ref('average')
 
 // 确认按钮逻辑
 const confirmPatientName = () => {
@@ -717,7 +844,7 @@ const isAnalyzing = ref(false) // 是否正在请求后端
 // 计算属性：判断是否三个文件都已上传
 const canStartAnalysis = computed(() => {
   // return isNameLocked.value && videoUrl.value && hasGsrData.value && hasEcgData.value
-  return videoUrl.value && hasGsrData.value && hasEcgData.value
+  return isNameLocked.value && videoUrl.value && hasGsrData.value && hasEcgData.value
 })
 
 // 处理后端连接请求
@@ -734,7 +861,7 @@ const handleStartAnalysis = async () => {
   formData.append('video', rawVideoFile.value)
   formData.append('ecg', rawEcgFile.value)
   formData.append('gsr', rawGsrFile.value)
-  formData.append('fusion_method', 'average') // 根据文档要求的必填参数
+  formData.append('fusion_method', selectedFusionMethod.value)
   formData.append('patient_name', targetPatientName.value.trim())
 
   try {
@@ -767,6 +894,9 @@ const handleStartAnalysis = async () => {
       // 注意：因为数字 0 在 JS 里是假值，必须用 !== undefined 和 !== null 来做严格判断
       if (returnedPainLevel !== undefined && returnedPainLevel !== null) {
         painLevel.value = Number(returnedPainLevel) // 稳稳地赋值 0 给前端变量
+        // 新增：控制详情弹窗显示与存储完整返回数据
+        lastAnalysisDetails.value = resData.data;
+        
         poseResult.value = { code: 200, data: { keypoints: new Array(17) } } 
         showToast({ title: '分析完成' })
         await fetchPatientList();
@@ -1243,6 +1373,329 @@ canvas { width: 100% !important; height: 100% !important; }
   background-color: #f8fafc;
   color: #1e293b;
   border-color: #cbd5e0;
+}
+
+/* 新增：查看结果详情按钮及弹窗样式
+   ========================================================================== */
+
+/* 1. 卡片右上角触发按钮 */
+.view-details-btn {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  background: transparent;
+  border: 1px solid #0052D9;
+  color: #0052D9;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.view-details-btn:hover:not(:disabled) {
+  background: rgba(0, 82, 217, 0.05);
+  transform: translateY(-1px);
+}
+.view-details-btn:disabled {
+  border-color: #cbd5e0;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+/* 2. 弹窗遮罩层 */
+.modal-mask {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100vw; height: 100vh;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(4px);
+  z-index: 9999;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* 3. 弹窗主体骨架 */
+.modal-wrapper {
+  background: #ffffff;
+  width: 720px;
+  max-width: 90%;
+  border-radius: 16px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: modalFadeIn 0.25s ease-out;
+}
+@keyframes modalFadeIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 4. 弹窗头部、尾部与正文 */
+.modal-header {
+  padding: 18px 24px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f8fafc;
+}
+.modal-header h3 {
+  margin: 0; font-size: 18px; color: #1e293b; display: flex; align-items: center; gap: 8px;
+}
+.close-modal-btn {
+  background: transparent; border: none; font-size: 24px; color: #94a3b8; cursor: pointer;
+}
+.close-modal-btn:hover { color: #64748b; }
+
+.modal-body {
+  padding: 24px;
+  max-height: 70vh;
+  overflow-y: auto;
+  background: #fdfefe;
+}
+.modal-footer {
+  padding: 14px 24px;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: flex-end;
+  background: #f8fafc;
+}
+.modal-close-btn {
+  background: #1e293b; color: white; border: none; padding: 8px 20px; border-radius: 6px; cursor: pointer; font-size: 14px;
+}
+.modal-close-btn:hover { background: #0f172a; }
+
+/* 5. 内部模块化排版 */
+.report-section {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 20px;
+}
+.report-section.highlight {
+  border-color: #0052D9;
+  background: rgba(0, 82, 217, 0.01);
+}
+.section-title {
+  margin: 0 0 14px 0; font-size: 14px; color: #334155; font-weight: 600; display: flex; align-items: center; gap: 6px;
+}
+
+/* 6. 报告数据表格 */
+.report-table { width: 100%; border-collapse: collapse; }
+.report-table td { padding: 10px 8px; font-size: 14px; vertical-align: middle; }
+.report-table td.lbl { width: 100px; color: #64748b; font-weight: 500; }
+
+.badge-blue {
+  background: #eff6ff; color: #0052D9; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 600; text-transform: uppercase;
+}
+.badge-pain {
+  color: white; padding: 4px 12px; border-radius: 4px; font-size: 13px; font-weight: bold;
+}
+
+/* 7. 综合概率布局 */
+.prob-row { display: flex; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
+.prob-item {
+  background: #f1f5f9; padding: 4px 10px; border-radius: 6px; display: flex; gap: 6px; font-size: 13px;
+}
+.p-idx { color: #64748b; }
+.p-val { font-weight: 600; color: #1e293b; }
+
+/* 8. 三个单模态分栏网格 */
+.sub-model-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.sub-model-card {
+  border: 1px solid #f1f5f9;
+  background: #fafbfd;
+  border-radius: 8px;
+  padding: 12px;
+}
+.sub-title {
+  font-size: 13px; font-weight: 600; padding-bottom: 6px; margin-bottom: 10px; border-bottom: 2px solid #e2e8f0;
+}
+.ecg-border { border-color: #ef4444; color: #b91c1c; }
+.gsr-border { border-color: #0052D9; color: #0052D9; }
+.facial-border { border-color: #10b981; color: #047857; }
+
+.sub-level { font-size: 13px; color: #1e293b; margin-bottom: 10px; }
+.sub-prob-title { font-size: 11px; color: #94a3b8; margin-bottom: 6px; }
+
+/* 9. 微型进度分布条 */
+.sub-prob-list { display: flex; flex-direction: column; gap: 5px; }
+.sub-prob-line {
+  display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #475569;
+}
+.mini-progress {
+  flex: 1; height: 5px; background: #e2e8f0; margin: 0 6px; border-radius: 3px; overflow: hidden;
+}
+.mini-fill { height: 100%; border-radius: 3px; }
+.ecg-bg { background: #ef4444; }
+.gsr-bg { background: #0052D9; }
+.facial-bg { background: #10b981; }
+.mini-num { width: 28px; text-align: right; color: #1e293b; font-weight: 500; }
+
+/* 新增：融合方法下拉选择框样式= */
+.fusion-method-select {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  outline: none;
+  font-size: 14px;
+  background-color: #ffffff;
+  color: #1e293b;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  height: 32px; /* 保持与输入框高度对齐 */
+}
+
+/* 获得焦点时高亮（使用系统标志性的 #0052D9 医疗蓝） */
+.fusion-method-select:focus {
+  border-color: #0052D9;
+  box-shadow: 0 0 0 2px rgba(0, 82, 217, 0.1);
+}
+
+/* 正在分析（禁用）时的状态 */
+.fusion-method-select:disabled {
+  background-color: #f1f5f9;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   全新优化的患者信息与算法配置卡片样式（解决遮挡，完美对齐）
+   ========================================================================== */
+
+/* 纵向整体包裹 */
+.config-card-content {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px; /* 严格控制上下两行的间距，绝不重叠 */
+}
+
+/* 第一行：网格对齐（左右各占一半） */
+.form-grid-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px; /* 左右输入框的间距 */
+}
+
+/* 单个表单项 */
+.form-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px; /* 标签和输入框的间距 */
+}
+
+/* 表单小标签提示 */
+.form-item-label {
+  font-size: 13px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+/* 统一输入框与下拉框的核心尺寸与外观，确保高度绝对一致 */
+.patient-name-input-v2,
+.fusion-method-select-v2 {
+  width: 100%;
+  height: 38px; /* 规范高度 */
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  outline: none;
+  font-size: 14px;
+  color: #1e293b;
+  background-color: #ffffff;
+  box-sizing: border-box;
+  transition: all 0.2s ease;
+}
+
+/* 下拉框微调，使其在不同浏览器下外观一致 */
+.fusion-method-select-v2 {
+  cursor: pointer;
+  appearance: select; /* 恢复原生下拉箭头 */
+}
+
+/* 激活高亮状态（符合系统原有的 #0052D9 医疗蓝） */
+.patient-name-input-v2:focus,
+.fusion-method-select-v2:focus {
+  border-color: #0052D9;
+  box-shadow: 0 0 0 2px rgba(0, 82, 217, 0.1);
+}
+
+/* 被锁定/禁用时的标准置灰状态 */
+.patient-name-input-v2:disabled,
+.fusion-method-select-v2:disabled {
+  background-color: #f1f5f9;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+/* 第二行：按钮包裹 */
+.name-action-buttons-v2 {
+  display: flex;
+  gap: 12px;
+}
+
+/* 按钮共有基础美化 */
+.btn-confirm-v2,
+.btn-reset-v2 {
+  height: 36px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+/* 确认按钮：主色调医疗蓝 */
+.btn-confirm-v2 {
+  border: none;
+  background-color: #0052D9;
+  color: white;
+}
+.btn-confirm-v2:hover:not(:disabled) {
+  background-color: #003eb3;
+  transform: translateY(-1px);
+}
+
+/* 确认按钮禁用 */
+.btn-confirm-v2:disabled {
+  background-color: #cbd5e0;
+  color: #ffffff;
+  cursor: not-allowed;
+}
+
+/* 重置按钮：干净白底 */
+.btn-reset-v2 {
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  color: #64748b;
+}
+.btn-reset-v2:hover:not(:disabled) {
+  background-color: #f8fafc;
+  color: #1e293b;
+  border-color: #cbd5e0;
+}
+.btn-reset-v2:disabled {
+  background-color: #f1f5f9;
+  color: #cbd5e0;
+  cursor: not-allowed;
 }
 
 </style>

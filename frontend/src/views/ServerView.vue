@@ -93,8 +93,7 @@
                 <th>负责医生</th>
                 <th>当前疼痛指数</th>
                 <th>最后更新时间</th>
-                <th>操作</th>
-              </tr>
+                </tr>
             </thead>
             <tbody>
               <tr v-for="(p, index) in filteredRecentRecords" :key="index">
@@ -107,19 +106,12 @@
                     {{ p.detect_results }}
                   </span>
                 </td>
-                <td class="text-secondary">{{ p.detect_time | '暂无时间记录' }}</td>
-                <td>
-                  <div class="table-actions">
-                    <!-- <button class="text-btn" @click="togglePainHistory(p.id)">趋势</button> -->
-                    <button class="text-btn red" @click="handleDeleteUser(p.name)">删除</button>
-                  </div>
-                </td>
-              </tr>
+                <td class="text-secondary">{{ p.detect_time || '暂无时间记录' }}</td>
+                </tr>
             </tbody>
           </table>
           
-          <!-- 暂无数据提示 -->
-          <div v-if="filteredPatientList.length === 0" class="empty-state">
+          <div v-if="filteredRecentRecords.length === 0" class="empty-state">
             暂无匹配的监测数据
           </div>
         </section>
@@ -138,7 +130,7 @@
     <div class="search-row">
       <div class="input-group">
         <i class="fa fa-search"></i>
-        <input type="text" placeholder="搜索病例编号、姓名..." class="filter-input" />
+        <input type="text" placeholder="搜索病例编号、姓名..." class="filter-input" v-model="searchQuery" @keyup.enter="handleSearch"/>
       </div> 
       <div class="button-group">
         <button class="search-btn" @click="handleSearch">查询</button>
@@ -180,7 +172,7 @@
             <td class="action-cell">
               <div class="op-wrapper">
                 <!-- .stop 阻止冒泡，防止触发整行的点击展开事件 -->
-                <button class="btn-text-danger" @click.stop="handleDeleteUser(p.patient_id)">删除</button>
+                <button class="btn-text-danger" @click.stop="handleDeletePatient(p.patient_id)">删除</button>
                 <div class="divider"></div>
                 <div class="detail-trigger">
                   <span class="view-detail">{{ isShowHistory[p.patient_id] ? '收起详情' : '查看详情' }}</span>
@@ -285,7 +277,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, reactive, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import Chart from 'chart.js/auto';
-import { getUserList, deleteUser, changeUserRole, getAdminPatientList, getAdminRecentRecords } from '@/api/admin'
+import { getUserList, deleteUser, deletePatient, changeUserRole, getAdminPatientList, getAdminRecentRecords } from '@/api/admin'
 
 /**
  * 自定义Toast提示 
@@ -419,6 +411,7 @@ const fetchRecentRecords = async () => {
     const res = await getAdminRecentRecords()
     if (res.code === 200) {
       recentRecords.value = res.data // 存入 5 条原始记录数据
+      console.log('【当前最近5条数据】:', recentRecords);
     }
   } catch (error) {
     console.error('Fetch recent records error:', error)
@@ -427,18 +420,33 @@ const fetchRecentRecords = async () => {
 
 
 
-// 病人搜索筛选逻辑
-const filteredSearchPatientList = computed(() => {
-  if (!patientList.value) return []
+// // 病人搜索筛选逻辑
+// const filteredSearchPatientList = computed(() => {
+//   if (!patientList.value) return []
   
-  // 1. 首先根据搜索关键词过滤 (支持 ID 或 姓名)
+//   // 1. 首先根据搜索关键词过滤 (支持 ID 或 姓名)
+//   let result = patientList.value.filter(p => {
+//     const searchLower = activeSearch.value.trim().toLowerCase()
+//     // return p.name.toLowerCase().includes(searchLower) || p.id.includes(searchLower)
+//     const idMatch = p.patient_id ? String(p.patient_id).toLowerCase().includes(searchLower) : false;
+//     return idMatch;
+//   })
+  
+//   return result
+// })
+
+// 病人筛选逻辑
+const filteredPatientList = computed(() => {
+  if (!patientList.value) return []
+  // 根据搜索关键词过滤 (支持 ID 或 姓名)
   let result = patientList.value.filter(p => {
     const searchLower = activeSearch.value.trim().toLowerCase()
-    return p.name.toLowerCase().includes(searchLower) || p.id.includes(searchLower)
+    return p.patient_id.toLowerCase().includes(searchLower)
   })
-  
+
   return result
 })
+
 
 // --- 添加按钮处理函数 ---
 const handleSearch = () => {
@@ -502,18 +510,28 @@ const fetchPatients = async () => {
     console.error('Fetch admin patients error:', error)
     // showToast({ title: '无法连接到后端服务' })
   }
-
-  
 }
-// 病人筛选逻辑
-const filteredPatientList = computed(() => {
-  if (!patientList.value) return []
-  return patientList.value.filter(p => {
-    const searchLower = activeSearch.value.trim().toLowerCase()
-    // 根据患者 id 进行过滤
-    return p.patient_id.toLowerCase().includes(searchLower)
-  })
-})
+
+// 仿照账户删除逻辑：管理端删除病人数据
+const handleDeletePatient = async (patientId) => {
+  if (!confirm('确定要彻底删除该病人的所有检测数据吗？此操作不可逆！')) {
+    return
+  }
+  try {
+    const res = await deletePatient(patientId)
+    // 仿照账户删除的 code === 200 或状态判断
+    if (res && res.code === 200) {
+      showToast({ title: res.msg || '病人数据删除成功' })
+      // 成功后自动重新拉取病人列表，刷新前端页面
+      await fetchPatients()
+    } else {
+      showToast({ title: res?.msg || '删除失败' })
+    }
+  } catch (error) {
+    console.error('Delete patient error:', error)
+    showToast({ title: '删除失败，请稍后重试' })
+  }
+}
 
 
 
@@ -530,8 +548,10 @@ const getRoleName = (role) => {
 }
 
 const getRoleClass = (role) => {
-  if (role === 'admin') return 'online';
-  return 'offline';
+  if (role === 'admin') return 'role-admin';     // 管理端 -> 绿色
+  if (role === 'client') return 'role-client';   // 用户端 -> 蓝色
+  if (role === 'pending') return 'role-pending'; // 待审核 -> 灰色
+  return 'role-unknown';                         // 未知 -> 默认
 }
 
 const fetchUserList = async () => {
@@ -1028,9 +1048,32 @@ const getPainLevelColor = (level) => {
 .case-table td { padding: 16px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
 
 /* 状态标签 */
-.status-tag { padding: 4px 12px; border-radius: 6px; font-size: 13px; font-weight: 500; }
-/* .status-tag.online { background: #dcfce7; color: #166534; }
-.status-tag.offline { background: #f1f5f9; color: #64748b; } */
+/* 基础标签样式（你原本就有的） */
+.status-tag { 
+  padding: 4px 12px; 
+  border-radius: 6px; 
+  font-size: 13px; 
+  font-weight: 500; 
+}
+
+/* 1. 管理端：浅绿底 + 深绿字 */
+.status-tag.role-admin {
+  background-color: #dcfce7; /* 浅绿 */
+  color: #1565c0;            
+  color: #166534;
+}
+
+/* 2. 用户端(医生)：浅蓝底 + 深蓝字 */
+.status-tag.role-client {
+  background-color: #e0f2fe; /* 浅蓝 */
+  color: #0369a1;            /* 深蓝 */
+}
+
+/* 3. 待审核：浅灰底 + 深灰字 */
+.status-tag.role-pending {
+  background-color: #f1f5f9; /* 浅灰 */
+  color: #475569;            /* 深灰 */
+}
 
 /* 操作列与箭头 */
 .action-cell { text-align: right; display: flex; align-items: center; justify-content: flex-end; gap: 15px; }
