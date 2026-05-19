@@ -260,7 +260,7 @@
               <div class="video-container">
                 <div v-if="!videoUrl" class="empty-state-placeholder">
                   <i class="fa fa-file-video-o"></i>
-                  <p>请上传患者监控视频以进行姿态检测</p>
+                  <p>请上传患者监控视频以进行疼痛检测</p>
                 </div>
                 <video v-else ref="videoPlayer" :src="videoUrl" controls class="main-video-player"></video>
               </div>
@@ -681,10 +681,10 @@ const togglePainHistory = async (id) => {
         scales: {
           y: {
             beginAtZero: true,
-            max: 5, // 💡 根据后端文档，疼痛范围变更为 0-4
+            max: 4,
             ticks: { 
               stepSize: 1,
-              callback: function(value) { return '级' + value; } // 格式化刻度
+              callback: function(value) { return '级' + value; }
             }
           },
           x: {
