@@ -141,14 +141,14 @@ const handleSubmit = async () => {
 
         if (result.role === 'admin') {
           alert("欢迎尊贵的管理员大人登录喵~  ο(=•ω＜=)ρ⌒☆")
-          router.push('/server')
+          router.push('/server/dashboard')
         } else if (result.role === 'client') {
-          router.push('/dashboard')
+          router.push('/client/dashboard')
         } else if (result.role === 'pending') {
           alert("账号待分配权限，请等待管理员审核")
           router.push('/')
         } else {
-          router.push('/dashboard')
+          router.push('/client/dashboard')
         }
       } else {
         if (result.code === 200) {
