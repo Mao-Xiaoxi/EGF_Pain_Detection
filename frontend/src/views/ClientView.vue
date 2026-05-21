@@ -314,25 +314,27 @@
           <div class="report-section highlight">
             <h4 class="section-title"><i class="fa fa-compress"></i> 决策层融合结论 (Fusion)</h4>
             <table class="report-table">
-              <tr>
-                <td class="lbl">融合计算方法:</td>
-                <td><span class="badge-blue">{{ lastAnalysisDetails.fusion_method || '未知' }}</span></td>
-                <td class="lbl">最终疼痛等级:</td>
-                <td>
-                  <span class="badge-pain" :style="{ backgroundColor: getPainLevelColor(lastAnalysisDetails.pain_level) }">
-                    {{ lastAnalysisDetails.pain_level }}
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td class="lbl">综合概率分布:</td>
-                <td colspan="3" class="prob-row">
-                  <div v-for="(p, index) in lastAnalysisDetails.prob" :key="index" class="prob-item">
-                    <span class="p-idx">{{ index }}级:</span>
-                    <span class="p-val">{{ (p * 100).toFixed(1) }}%</span>
-                  </div>
-                </td>
-              </tr>
+              <tbody>
+                <tr>
+                  <td class="lbl">融合计算方法:</td>
+                  <td><span class="badge-blue">{{ lastAnalysisDetails.fusion_method || '未知' }}</span></td>
+                  <td class="lbl">最终疼痛等级:</td>
+                  <td>
+                    <span class="badge-pain" :style="{ backgroundColor: getPainLevelColor(lastAnalysisDetails.pain_level) }">
+                      {{ lastAnalysisDetails.pain_level }}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="lbl">综合概率分布:</td>
+                  <td colspan="3" class="prob-row">
+                    <div v-for="(p, index) in lastAnalysisDetails.prob" :key="index" class="prob-item">
+                      <span class="p-idx">{{ index }}级:</span>
+                      <span class="p-val">{{ (p * 100).toFixed(1) }}%</span>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
             </table>
           </div>
 
@@ -709,23 +711,30 @@ const getPainLevelColor = (level) => {
 
 
 
-// 疼痛显示逻辑助手
+// 疼痛显示逻辑助手 (0-4 疼痛等级)
+// 0.0 无疼痛、1.0 轻度疼痛、2.0 中度疼痛、3.0 重度疼痛、4.0 极度疼痛
 const getPainColor = () => {
-  if (painLevel.value === null) return '#94a3b8' // 灰色：待检测
-  if (painLevel.value >= 7) return '#ef4444' // 高
-  if (painLevel.value >= 3) return '#f59e0b' // 中
-  return '#10b981' // 低
+  if (painLevel.value === null) return '#94a3b8'
+  if (painLevel.value >= 4) return '#991111'
+  if (painLevel.value >= 3) return '#ef4444'
+  if (painLevel.value >= 2) return '#f59e0b'
+  if (painLevel.value >= 1) return '#eab308'
+  return '#10b981'
 }
 const getPainLevelText = () => {
   if (painLevel.value === null) return '待检测'
-  if (painLevel.value >= 7) return '重度疼痛'
-  if (painLevel.value >= 3) return '中度疼痛'
-  return '轻微/无感'
+  if (painLevel.value >= 4) return '极度疼痛'
+  if (painLevel.value >= 3) return '重度疼痛'
+  if (painLevel.value >= 2) return '中度疼痛'
+  if (painLevel.value >= 1) return '轻度疼痛'
+  return '无疼痛'
 }
 const getPainLevelClass = () => {
   if (painLevel.value === null) return 'idle'
-  if (painLevel.value >= 7) return 'danger'
-  if (painLevel.value >= 3) return 'warning'
+  if (painLevel.value >= 4) return 'danger'
+  if (painLevel.value >= 3) return 'danger'
+  if (painLevel.value >= 2) return 'warning'
+  if (painLevel.value >= 1) return 'warning'
   return 'success'
 }
 

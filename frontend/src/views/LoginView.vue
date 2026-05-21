@@ -124,8 +124,9 @@ const handleSubmit = async () => {
     const result = await res.json()
     console.log(result)
     if (res.ok && result.code === 200) {
-      if (isLogin.value) { 
+      if (isLogin.value) {
         localStorage.setItem('access_token', result.access_token)
+        localStorage.setItem('refresh_token', result.refresh_token)
         localStorage.setItem('role', result.role)
         localStorage.setItem('username', form.username)
 
@@ -137,19 +138,27 @@ const handleSubmit = async () => {
               username: form.username  || '2026002'
             })
           }
-        
 
-        if (result.role === 'admin') {  // 管理员登录
+        if (result.role === 'admin') {
           alert("欢迎尊贵的管理员大人登录喵~  ο(=•ω＜=)ρ⌒☆")
           router.push('/server')
+        } else if (result.role === 'client') {
+          router.push('/dashboard')
+        } else if (result.role === 'pending') {
+          alert("账号待分配权限，请等待管理员审核")
+          router.push('/')
         } else {
           router.push('/dashboard')
         }
-      } else { // 注册成功
-        alert("注册成功"), isLogin.value = true
+      } else {
+        if (result.code === 200) {
+          alert("注册成功"), isLogin.value = true
+        } else {
+          alert(result.msg || "注册失败，请稍后重试")
+        }
       }
     } else {
-      alert(result.message || "登录失败，请检查账号密码是否正确！")
+      alert(result.message || result.msg || "登录失败，请检查账号密码是否正确！")
     }
   } catch (err) {
     alert("后端服务连接异常")

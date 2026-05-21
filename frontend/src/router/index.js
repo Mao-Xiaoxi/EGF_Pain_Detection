@@ -39,39 +39,43 @@ const router = createRouter({
 
 // ==================== 登录权限拦截（核心）====================
 router.beforeEach((to, from, next) => {
-  const isLogin = localStorage.getItem('access_token') // 登录标记
+  const isLogin = localStorage.getItem('access_token')
   const role = localStorage.getItem('role')
 
   // 需要登录才能进的页面
   if (to.meta.requiresAuth) {
-    if (! isLogin) {
+    if (!isLogin) {
       alert('登录已过期或未登录，请先登录')
-      next('/') // 未登录 → 跳登录
-    } 
+      next('/')
+    }
+    // pending 角色统一跳转首页，让用户看到"账号权限分配中"的提示
+    else if (role === 'pending') {
+      next('/')
+    }
     // 如果去管理端 /server
-    if (to.path === '/server') {
+    else if (to.path === '/server') {
       if (role === 'admin') {
-        next() // 只有管理员放行
+        next()
       } else {
         alert('权限不足！普通账号无法访问管理后台')
-        next('/dashboard') // 医生账号强行输入/server时，给它卡住并送回医生端工作台
+        next('/dashboard')
       }
-    } 
-    //如果去用户端 /dashboard
+    }
+    // 如果去用户端 /dashboard
     else if (to.path === '/dashboard') {
       if (role === 'client') {
-        next() // 只有医生账号放行
+        next()
       } else {
         alert('管理员无法访问普通用户端界面')
-        next('/server') // 管理员强行输入/dashboard时，给它卡住并送回管理端
+        next('/server')
       }
-    } 
+    }
     // 其他情况
     else {
       next()
     }
   } else {
-    next() // 不需要登录的页面直接进
+    next()
   }
 })
 
