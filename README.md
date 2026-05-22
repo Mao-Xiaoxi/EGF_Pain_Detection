@@ -26,7 +26,10 @@
 cp .env.example .env
 ```
   - 注意POSTGRES_USER、POSTGRES_PASSWORD、POSTGRES_DB、POSTGRES_PORT要和docker-compose一致！
-2. 在ai_service/app/core/xxx_model/pt中添加模型文件。请向负责人索取pth文件。
+2. 在ai_service/app/core/EGF_model/models/中添加模型文件。请向负责人索取模型文件。
+3. 配置默认管理员账号（可选，未设置时使用默认值admin/123456）：
+  - DEFAULT_ADMIN_USERNAME：管理员用户名
+  - DEFAULT_ADMIN_PASSWORD：管理员密码
 
 ### 3. 启动开发环境
 ```bash
@@ -109,7 +112,7 @@ ECG_Pain_Detection/
 
 - **.github/**: 存放 GitHub 工作流配置文件，如 CI/CD 自动测试、部署，以及 Issue/PR 模板。
 - **backend/**: 基于 Flask 的 RESTful API 后端，负责用户认证、数据管理和业务逻辑。
-  - `app/api/`: 定义接口路由，如认证路由 `/api/auth`。
+  - `app/api/`: 定义接口路由，包括认证路由(auth_routes)、客户端路由(client_routes)、管理员路由(admin_routes)等。
   - `app/core/`: 核心模块，包含安全相关功能。
   - `app/db/`: PostgreSQL 数据库连接配置。
   - `app/models/`: 定义数据库模型（如 User 用户模型），使用 SQLAlchemy ORM。
@@ -119,20 +122,20 @@ ECG_Pain_Detection/
   - `tests/`: 使用 pytest 编写的单元测试，确保核心功能正确。
 - **frontend/**: 使用 Vue3 + Vite 构建的前端界面，提供用户登录、数据上传、检测结果展示等交互功能。
   - `src/components/`: 可复用的 Vue 组件。
-  - `src/views/`: 页面级组件，包括 LoginView（登录）、ClientView（客户端视图）、ServerView（服务端视图）等。
+  - `src/views/`: 页面级组件，包括LoginView（登录）、Home（首页）、Client端视图（ClientDashboard、ClientDetection、ClientLayout、ClientPatients）、Server端视图（ServerDashboard、ServerLayout、ServerPatients、ServerUsers）等。
   - `src/router/`: Vue Router 配置，管理页面路由。
   - `src/stores/`: Pinia 状态管理，存储用户信息等全局状态。
   - `src/api/`: 封装 axios 请求，与后端 API 交互。
   - `tests/`: 包含单元测试。
 - **ai_service/**: 基于 Flask + PyTorch 的 AI 推理服务，负责多模态疼痛识别。
-  - `app/api/ai_routes.py`: AI 服务 API 路由，提供疼痛识别接口。
+  - `app/api/ai_routes.py`: AI 服务 API 路由，提供疼痛识别接口，包括健康检查(/ai/health)、获取模型列表(/ai/models)、推理接口(/ai/infer, /ai/infer-upload)等。
   - `app/core/EGF_model/models/`: 疼痛识别模型核心实现。
     - `PainAttnNet`: 用于 ECG 和 GSR 信号的注意力网络模型。
     - `FacialVideoEncoder`: 用于面部视频帧的编码器模型。
     - `MSCN`: 多尺度卷积网络模块。
     - `fusion_predict.py`: 多模态融合预测。
-  - `app/core/EGF_model/utils/`: 工具函数，包括视频读取（video_reader）、人脸裁剪（facecrop）、CSV数据读取（csv_reader）等。
-  - `app/core/EGF_model/models/config_parser.py`: 模型配置解析。
+    - `config_parser.py`: 模型配置解析。
+  - `app/core/EGF_model/utils/`: 工具函数，包括视频读取(video_reader)、人脸裁剪(facecrop)、CSV数据读取(csv_reader)等。
   - `run.py`: AI 服务启动入口（端口5001）。
 - **data/**: 存放用于训练、验证的数据集，分为原始数据和处理后数据，通常不纳入版本控制。
 - **docs/**: 项目相关文档，包括 API 文档、开发说明、项目管理文档等。
