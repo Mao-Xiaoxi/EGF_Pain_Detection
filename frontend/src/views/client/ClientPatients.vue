@@ -406,7 +406,7 @@ onBeforeUnmount(() => {
 
 .status-tag { padding: 4px 10px; border-radius: 4px; font-size: 12px; }
 .status-tag.online { background: #dcfce7; color: #166534; }
-.status-tag.offline { background: #f1f5f9; color: #64748b; }
+.status-tag.offline { background: #fef2f2; color: #dc2626; }
 
 .action-cell { text-align: right; display: flex; align-items: center; justify-content: flex-end; gap: 15px; }
 .view-detail { color: #0052D9; font-weight: 500; cursor: pointer; }
