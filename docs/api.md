@@ -12,6 +12,7 @@
 - [1. 认证授权接口（backend）](#1-认证授权接口backend)
 - [2. AI服务接口（ai_service）](#2-ai服务接口ai_service)
 - [3. 管理员后台接口](#3-管理员后台接口)
+- [4. 医生端接口（client）](#4-医生端接口client)
 
 ---
 
@@ -517,63 +518,87 @@ Authorization: Bearer {access_token}
 | 404  | 用户不存在 / 接口路径错误 |
 | 409  | 用户名已存在              |
 
-___
+---
 
-# 5.18新接口
-## 一、医生端接口
-### GET /api/client/patients
-**功能**：获取当前医生的所有病人（去重，按时间排序检测记录）
-**权限**：登录医生
-**返回**：病人总数、病人ID、全部检测结果数组、全部检测时间数组
+### 3.7 获取系统所有病人（去重）
 
-### DELETE /api/client/patient/delete/{patient_id}
-**功能**：删除当前医生名下指定病人全部检测记录
-**权限**：登录医生
-**路径参数**
-| 参数名 | 类型 | 说明 |
-| ---- | ---- | ---- |
-| patient_id | string | 患者姓名/患者标识 |
-**返回**：删除数量、操作提示信息
+- **请求方式**：`GET`
+- **接口地址**：`/api/admin/patients`
+- **权限要求**：管理员
 
-### DELETE /api/client/detection/delete/{record_id}
-**功能**：删除当前医生自己的单条检测记录
-**权限**：登录医生
-**路径参数**
-| 参数名 | 类型 | 说明 |
-| ---- | ---- | ---- |
-| record_id | int | 检测记录主键ID |
-**返回**：操作成功/失败提示
+#### 成功返回 (200)
 
-------
+```json
+{
+  "code": 200,
+  "total_patients": 2,
+  "data": [
+    {
+      "patient_id": "张三",
+      "doctor": "doctor01",
+      "total_result": [[2.0], [3.0]],
+      "detect_time": ["2026-05-01 10:00:00", "2026-05-02 11:00:00"]
+    }
+  ],
+  "msg": "Get all patients successfully"
+}
+```
 
-## 二、管理员接口
-### GET /api/admin/patients
-**功能**：获取系统所有病人（去重，按时间排序检测记录）
-**权限**：管理员
-**返回**：病人总数、病人ID、医生姓名、全部检测结果、全部检测时间
+---
 
-### GET /api/admin/detections/latest
-**功能**：获取系统最近5条检测记录
-**权限**：管理员
-**返回**：病人ID、操作医生、检测结果、医嘱建议、检测时间
+### 3.8 获取最近 5 条检测记录
 
-### DELETE /api/admin/patient/delete/{patient_id}
-**功能**：全局删除系统内指定病人所有检测记录
-**权限**：管理员
-**路径参数**
-| 参数名 | 类型 | 说明 |
-| ---- | ---- | ---- |
-| patient_id | string | 患者姓名/患者标识 |
-**返回**：删除记录条数、全局删除成功提示
+- **请求方式**：`GET`
+- **接口地址**：`/api/admin/detections/latest`
+- **权限要求**：管理员
 
-### 获取系统患者总数（去重统计）
-接口地址：GET /api/admin/patients/count
-请求方式：GET
-接口功能：统计系统内所有去重患者总数量，只返回数字总数
-请求权限：管理员
-请求参数：无
-成功返回示例
-json
+#### 成功返回 (200)
+
+```json
+{
+  "code": 200,
+  "data": [
+    {
+      "patient_id": "张三",
+      "doctor": "doctor01",
+      "detect_results": [2.0],
+      "medical_advice": "疼痛等级: 2",
+      "detect_time": "2026-05-06 15:40:00"
+    }
+  ],
+  "msg": "Get latest 5 detections successfully"
+}
+```
+
+---
+
+### 3.9 全局删除病人全部检测记录
+
+- **请求方式**：`DELETE`
+- **接口地址**：`/api/admin/patient/delete/{patient_id}`
+- **权限要求**：管理员
+
+#### 成功返回 (200)
+
+```json
+{
+  "code": 200,
+  "msg": "病人 张三 的所有检测记录已删除",
+  "deleted_count": 3
+}
+```
+
+---
+
+### 3.10 获取系统患者总数（去重）
+
+- **请求方式**：`GET`
+- **接口地址**：`/api/admin/patients/count`
+- **权限要求**：管理员
+
+#### 成功返回 (200)
+
+```json
 {
   "code": 200,
   "data": {
@@ -581,4 +606,121 @@ json
   },
   "msg": "获取患者总数成功"
 }
+```
 
+---
+
+## 4. 医生端接口（client）
+
+**基础路径**：`/api/client`  
+**权限要求**：登录用户且角色为 `client`（`Authorization: Bearer {access_token}`）
+
+### 4.1 获取检测历史
+
+- **请求方式**：`GET`
+- **接口地址**：`/api/client/detection/history`
+
+#### 成功返回 (200)
+
+```json
+{
+  "code": 200,
+  "data": [
+    {
+      "id": 1,
+      "patient_id": "张三",
+      "detect_results": [2.0],
+      "medical_advice": "疼痛等级: 2",
+      "detect_time": "2026-05-06 15:40:00"
+    }
+  ]
+}
+```
+
+---
+
+### 4.2 上传文件并推理（保存记录）
+
+- **请求方式**：`POST`
+- **接口地址**：`/api/client/detection/infer-upload`
+- **Content-Type**：`multipart/form-data`
+
+#### 请求参数
+
+| 参数名        | 类型   | 必填 | 说明 |
+| ------------- | ------ | ---- | ---- |
+| video         | file   | 是   | 面部视频 mp4 |
+| ecg           | file   | 是   | ECG 信号 csv（制表符分隔） |
+| gsr           | file   | 是   | GSR 信号 csv |
+| fusion_method | string | 否   | 融合方法，默认 `average` |
+| patient_name  | string | 是   | 病人姓名/标识 |
+
+#### 成功返回 (200)
+
+响应体为 AI 推理结果（含 `pain_level`、`prob`、`details`），同时写入数据库。
+
+---
+
+### 4.3 获取当前医生的病人列表
+
+- **请求方式**：`GET`
+- **接口地址**：`/api/client/patients`
+
+#### 成功返回 (200)
+
+```json
+{
+  "code": 200,
+  "total_patients": 1,
+  "data": [
+    {
+      "patient_id": "张三",
+      "total_result": [[2.0], [3.0]],
+      "detect_time": ["2026-05-01 10:00:00", "2026-05-02 11:00:00"]
+    }
+  ],
+  "msg": "Get my patients successfully"
+}
+```
+
+---
+
+### 4.4 删除病人全部检测记录
+
+- **请求方式**：`DELETE`
+- **接口地址**：`/api/client/patient/delete/{patient_id}`
+- **说明**：仅删除当前医生名下的记录
+
+#### 成功返回 (200)
+
+```json
+{
+  "code": 200,
+  "msg": "病人 张三 的所有记录已删除",
+  "deleted_count": 2
+}
+```
+
+---
+
+### 4.5 删除单条检测记录
+
+- **请求方式**：`DELETE`
+- **接口地址**：`/api/client/detection/delete/{record_id}`
+
+#### 成功返回 (200)
+
+```json
+{
+  "code": 200,
+  "msg": "检测记录已删除"
+}
+```
+
+---
+
+### 4.6 测试接口（仅开发联调）
+
+- **请求方式**：`POST`
+- **接口地址**：`/api/client/test/save_detection`
+- **说明**：不调用 AI，直接向数据库写入模拟检测记录

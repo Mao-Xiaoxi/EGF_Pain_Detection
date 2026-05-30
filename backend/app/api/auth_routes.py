@@ -8,7 +8,7 @@ from ..utils.auth import (
     register_patient,
     get_current_user,
 )
-from ..utils.permission import admin_required
+from ..core.auth_jwt import admin_required
 from ..db.base import db
 from ..models.user_model import User
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt, create_refresh_token
@@ -30,8 +30,8 @@ def refresh_token():
 
 @auth_bp.route('/login', methods=['POST'])
 def login():
-    data = request.get_json()
-    if not data or 'username' not in data or 'password' not in data:
+    data = request.get_json(silent=True) or {}
+    if 'username' not in data or 'password' not in data:
         return jsonify(code=400, msg="参数错误"), 400
 
     username = data['username']
@@ -72,8 +72,8 @@ def login():
 @auth_bp.route('/register', methods=['POST'])
 @jwt_required(optional=True)
 def register():
-    data = request.get_json()
-    if not data or 'username' not in data or 'password' not in data:
+    data = request.get_json(silent=True) or {}
+    if 'username' not in data or 'password' not in data:
         return jsonify(code=400, msg="参数错误"), 400
 
     name = data.get('name', '未知')
@@ -127,8 +127,8 @@ def check_permission():
 @auth_bp.route('/assign-role', methods=['POST'])
 @admin_required
 def assign_role():
-    data = request.get_json()
-    if not data or 'username' not in data or 'role' not in data:
+    data = request.get_json(silent=True) or {}
+    if 'username' not in data or 'role' not in data:
         return jsonify(code=400, msg="参数错误：需要 username 和 role"), 400
 
     target_username = data['username']

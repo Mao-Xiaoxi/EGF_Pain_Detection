@@ -1,36 +1,43 @@
-// src/api/auth.js
-import request from '@/utils/request'
+import api from '@/utils/http'
 
-/**
- * 用户登录接口
- * @param {Object} data { username, password }
- */
+/** 用户登录 */
 export function login(data) {
-  return request({
-    url: '/api/auth/login', // 对应 1.1 的接口地址
+  return api({
+    url: '/auth/login',
     method: 'post',
-    data
+    data,
   })
 }
 
-/**
- * 用户注册接口
- * @param {Object} data { username, password, name }
- */
+/** 用户注册 */
 export function register(data) {
-  return request({
-    url: '/api/auth/register', // 对应 1.2 的接口地址
+  return api({
+    url: '/auth/register',
     method: 'post',
-    data
+    data,
   })
 }
 
-/**
- * 刷新令牌接口
- */
+/** 刷新访问令牌（请求头需携带 refresh_token） */
 export function refreshToken() {
-  return request({
-    url: '/api/auth/refresh', // 对应文档 1.3 
-    method: 'post'
+  return api({
+    url: '/auth/refresh',
+    method: 'post',
+  })
+}
+
+/** 登出 */
+export function logout() {
+  return api({
+    url: '/auth/logout',
+    method: 'post',
+  })
+}
+
+/** 查询当前用户权限 */
+export function checkPermission() {
+  return api({
+    url: '/auth/check-permission',
+    method: 'get',
   })
 }

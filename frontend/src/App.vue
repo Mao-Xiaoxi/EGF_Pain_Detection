@@ -1,16 +1,33 @@
 <template>
-  <router-view />
+  <div class="route-view">
+    <router-view v-slot="{ Component, route }">
+      <transition :name="pageTransition" mode="out-in">
+        <component :is="Component" :key="route.path" class="route-page" />
+      </transition>
+    </router-view>
+  </div>
 </template>
 
-<style>
-/* 清除浏览器默认的边距，确保背景铺满全屏 */
-body, html {
-  margin: 0;
-  padding: 0;
-  height: 100%;
-}
+<script setup>
+import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { resolveRouteTransition } from '@/composables/useRouteTransition'
 
-#app {
-  height: 100%;
+const router = useRouter()
+const pageTransition = ref('page-fade-up')
+
+router.afterEach((to, from) => {
+  pageTransition.value = resolveRouteTransition(from.path, to.path)
+})
+
+onMounted(() => {
+  document.getElementById('app')?.classList.add('app-mounted')
+})
+</script>
+
+<style>
+.route-page {
+  width: 100%;
+  min-height: 100vh;
 }
 </style>

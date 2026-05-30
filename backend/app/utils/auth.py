@@ -1,8 +1,12 @@
+import logging
+
 from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
 from werkzeug.security import generate_password_hash, check_password_hash
+
 from ..db.base import db
 from ..models.user_model import User
 
+logger = logging.getLogger(__name__)
 
 TOKEN_BLACKLIST = set()
 
@@ -23,8 +27,8 @@ def get_user_by_patient_id(patient_id: str):
     try:
         user = User.query.filter_by(username=patient_id).first()
         return user
-    except Exception as e:
-        print(f"查询用户失败: {e}")
+    except Exception as exc:
+        logger.error("查询用户失败: %s", exc)
         return None
 
 

@@ -1,3 +1,3 @@
-from .user_model import User
+from .user_model import User, DetectionRecord
 
-__all__ = ['user_model']
+__all__ = ["User", "DetectionRecord"]

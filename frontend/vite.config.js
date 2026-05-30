@@ -21,7 +21,7 @@ export default defineConfig({
         rewrite: (path) => path  // 不修改请求路径
       },
       '/ai': {
-        target: 'http://backend:5001', // 这里确保 backend 是 Docker 中的 AI 服务容器名或后端容器名
+        target: 'http://ai_service:5001',
         changeOrigin: true,
         rewrite: (path) => path
       },

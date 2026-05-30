@@ -13,7 +13,7 @@
           :key="item.id" 
           class="nav-item" 
           :class="{ active: currentTab === item.id }"
-          @click="currentTab = item.id"
+          @click="switchTab(item.id)"
         >
           <i :class="['fa', item.icon]"></i>
           <span>{{ item.name }}</span>
@@ -38,58 +38,55 @@
       </header>
 
       <div class="page-container">
-
-        <!-- 1. 工作台页面 -->
-        <section v-if="currentTab === 'dashboard'" class="dashboard-view">
-
-          <div v-if="userStore.role === 'pending'" class="pending-notice">
-    <div class="notice-card">
-      <i class="fa fa-clock-o"></i>
-      <h3>账号权限分配中</h3>
-      <p>您的账号目前处于待分配状态，请联系管理员为您开通“医生”权限。</p>
-      <button class="update-btn"  style="color: white;" @click="() => window.location.reload()">刷新状态</button>
-    </div>
-  </div>
-
-
-<div v-else-if="userStore.role === 'client'"  class="dashboard-view">
-          <section class="welcome-section">
-            <h2>工作台 👋</h2>
-            <p>欢迎回来，您可以快速管理病例或启动新的疼痛检测任务。</p>
-            
-            <div class="quick-actions">
-              <div class="action-card" @click="currentTab = 'patients'">
-                <i class="fa fa-user"></i>
-                <span>查看病例</span>
+        <TabPanelTransition :tab-key="currentTab" :tabs-order="TAB_ORDER">
+          <div :key="currentTab" class="tab-panel-root">
+            <!-- 1. 工作台 -->
+            <section v-if="currentTab === 'dashboard'" class="dashboard-view">
+              <div v-if="userStore.role === 'pending'" class="pending-notice">
+                <div class="notice-card">
+                  <i class="fa fa-clock-o"></i>
+                  <h3>账号权限分配中</h3>
+                  <p>您的账号目前处于待分配状态，请联系管理员为您开通「医生」权限。</p>
+                  <button class="update-btn" style="color: white;" @click="() => window.location.reload()">刷新状态</button>
+                </div>
               </div>
-              <div class="action-card primary" @click="currentTab = 'detection'">
-                <i class="fa fa-play-circle"></i>
-                <span>发起检测</span>
-              </div>
-            </div>
 
-            <div class="stat-cards">
-              <div class="stat-card">
-                <span class="stat-label">管理患者数</span>
-                <span class="stat-value">{{ totalPatientsCount }}</span>
-              </div>
-              <div class="stat-card">
-                <span class="stat-label">今日已检测</span>
-                <span class="stat-value">12</span>
-              </div>
-            </div>
-          </section>
-         </div>
-        </section>
+              <div v-else-if="userStore.role === 'client'" class="dashboard-client">
+                <section class="welcome-section">
+                  <h2>工作台 👋</h2>
+                  <p>欢迎回来，您可以快速管理病例或启动新的疼痛检测任务。</p>
 
-  
+                  <div class="quick-actions">
+                    <div class="action-card" @click="switchTab('patients')">
+                      <i class="fa fa-user"></i>
+                      <span>查看病例</span>
+                    </div>
+                    <div class="action-card primary" @click="switchTab('detection')">
+                      <i class="fa fa-play-circle"></i>
+                      <span>发起检测</span>
+                    </div>
+                  </div>
 
-        <!-- 病人管理视图 -->
-<section v-else-if="currentTab === 'patients'" class="patients-view">
+                  <div class="stat-cards">
+                    <div class="stat-card">
+                      <span class="stat-label">管理患者数</span>
+                      <span class="stat-value">{{ totalPatientsCount }}</span>
+                    </div>
+                    <div class="stat-card">
+                      <span class="stat-label">今日已检测</span>
+                      <span class="stat-value">12</span>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <!-- 2. 病人管理 -->
+            <section v-else-if="currentTab === 'patients'" class="patients-view">
   <div class="breadcrumb">病人管理 > 病例列表</div>
   <div class="page-header">
     <h2 class="page-title">病人管理</h2>
-    <button class="add-case-btn" @click="currentTab = 'detection'">
+    <button class="add-case-btn" @click="switchTab('detection')">
       <i class="fa fa-plus"></i> 新建病例
     </button>
   </div>
@@ -163,10 +160,10 @@
       </tbody>
     </table>
   </div>
-</section>
+            </section>
 
-        <!-- 3. 发起检测页面 -->
-        <section v-else-if="currentTab === 'detection'" class="detection-view">
+            <!-- 3. 发起检测 -->
+            <section v-else-if="currentTab === 'detection'" class="detection-view">
           <!-- 实时疼痛监测头部设计 -->
           <section class="welcome-section">
             <h2>实时疼痛监测 👋</h2>
@@ -304,9 +301,9 @@
               </div>
             </div>
           </div>
-        </section>
-
-
+            </section>
+          </div>
+        </TabPanelTransition>
       </div>
     </main>
   </div>
@@ -316,15 +313,21 @@
 import { ref, reactive, nextTick, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { useRouter } from 'vue-router'
+import TabPanelTransition from '@/components/TabPanelTransition.vue'
 import * as XLSX from 'xlsx'
 import Chart from 'chart.js/auto'
-import axios from 'axios'
+import { getMyPatients, inferAndSave } from '@/api/client'
 
 const userStore = useUserStore()
 const router = useRouter()
 
-// 基础状态
+const TAB_ORDER = { dashboard: 0, patients: 1, detection: 2 }
+
 const currentTab = ref('dashboard')
+const switchTab = (tabId) => {
+  currentTab.value = tabId
+}
+
 const menuItems = [
   { id: 'dashboard', name: '工作台', icon: 'fa-th-large' },
   { id: 'patients', name: '病人管理', icon: 'fa-user-md' },
@@ -416,20 +419,14 @@ const severeCount = computed(() => patientList.value.filter(p => p.lastPainLevel
 
 
 
-// 定时器引用（用于清除定时）
-let refreshTimer = null;
+let refreshTimer = null
+let fetchInFlight = false
 
 onMounted(async () => {
-  userStore.initUser();
-
-  // 页面加载时立即获取一次
-  fetchPatientList();
-
-  // 🔥 每分钟自动刷新一次（60 * 1000 毫秒）
-  refreshTimer = setInterval(() => {
-    fetchPatientList();
-  }, 60 * 1000);
-});
+  userStore.initUser()
+  await fetchPatientList()
+  refreshTimer = setInterval(fetchPatientList, 60 * 1000)
+})
 
 // 页面离开时清除定时器
 onBeforeUnmount(() => {
@@ -439,26 +436,21 @@ onBeforeUnmount(() => {
   }
 });
 
-// 封装：获取病人列表（真实接口）
 const fetchPatientList = async () => {
+  if (fetchInFlight) return
+  fetchInFlight = true
   try {
-    const response = await axios.get('/api/client/patients', {
-      headers: {
-        Authorization: 'Bearer ' + userStore.token
-      }
-    });
-
-    if (response.data && response.data.code === 200) {
-      // ✅ 只使用真实后端数据
-      patientList.value = response.data.data;
-      totalPatientsCount.value = response.data.total_patients;
-    } else {
-      showToast({ title: response.data?.msg || '获取数据失败' });
-    }
+    const res = await getMyPatients()
+    patientList.value = res.data || []
+    totalPatientsCount.value = res.total_patients ?? patientList.value.length
   } catch (error) {
-    console.error('Fetch patients error:', error);
+    const msg = error?.msg || error?.message || '获取病人列表失败'
+    showToast({ title: msg })
+    console.error('Fetch patients error:', error)
+  } finally {
+    fetchInFlight = false
   }
-};
+}
 
 const isShowHistory = reactive({})
 
@@ -725,16 +717,7 @@ const handleStartAnalysis = async () => {
   try {
     // 2. 发起 POST 请求 (假设后端地址是 http://localhost:5000)
     // 注意：实际开发中，基础路径通常配置在 axios 的配置文件里
-    const response = await axios.post('/api/client/detection/infer-upload', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-        // 👇 加上这一行，从 userStore 取 token
-        Authorization: 'Bearer ' + userStore.token
-      }
-    })
-
-    // 3. 处理中转后返回的结果
-    const resData = response.data;
+    const resData = await inferAndSave(formData)
     console.log('【后端完整返回的数据】:', resData);
 
     if (resData) {
@@ -761,8 +744,8 @@ const handleStartAnalysis = async () => {
     }
   } catch (error) {
     console.error('API Error:', error)
-    showToast({ title: '分析失败，请检查后端服务' })
-    analysisStatus.value = 'idle';
+    showToast({ title: error?.msg || error?.message || '分析失败，请检查后端与 AI 服务' })
+    analysisStatus.value = 'idle'
   } finally {
     isAnalyzing.value = false
   }
@@ -770,7 +753,11 @@ const handleStartAnalysis = async () => {
 
 
 
-const logout = () => { if(confirm('退出系统？')) router.push('/') }
+const logout = () => {
+  if (!confirm('退出系统？')) return
+  userStore.logout()
+  router.replace('/login')
+}
 </script>
 
 <style scoped>
@@ -780,8 +767,22 @@ const logout = () => { if(confirm('退出系统？')) router.push('/') }
 .logo { padding: 0 1.5rem 2rem; display: flex; align-items: center; gap: 10px; color: #0052D9; font-weight: bold; }
 .logo-icon { background: #0052D9; color: white; width: 30px; height: 30px; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
 
-.nav-item { padding: 0.8rem 1.5rem; display: flex; align-items: center; gap: 12px; cursor: pointer; color: #64748b; }
-.nav-item.active { background: #eff6ff; color: #0052D9; border-right: 3px solid #0052D9; font-weight: 600; }
+.nav-item {
+  padding: 0.8rem 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  color: #64748b;
+  border-radius: 0 8px 8px 0;
+  margin: 2px 0.5rem 2px 0;
+}
+.nav-item.active {
+  background: linear-gradient(90deg, #eff6ff 0%, rgba(239, 246, 255, 0.4) 100%);
+  color: #0052D9;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(0, 82, 217, 0.08);
+}
 
 .nav-menu {
   flex: 1;                /* 自动撑开，占据所有剩余空间 */

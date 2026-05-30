@@ -38,7 +38,9 @@
       </header>
 
       <div class="page-container">
-        <section v-if="currentTab === 'dashboard'" class="dashboard-view">
+        <TabPanelTransition :tab-key="currentTab" :tabs-order="TAB_ORDER">
+          <div :key="currentTab" class="tab-panel-root">
+            <section v-if="currentTab === 'dashboard'" class="dashboard-view">
         <!-- 欢迎及统计概览 -->
         <section class="welcome-section">
           <h2>你好，管理员 👋</h2>
@@ -107,7 +109,7 @@
                     {{ p.detect_results }}
                   </span>
                 </td>
-                <td class="text-secondary">{{ p.detect_time | '暂无时间记录' }}</td>
+                <td class="text-secondary">{{ p.detect_time || '暂无时间记录' }}</td>
                 <td>
                   <div class="table-actions">
                     <!-- <button class="text-btn" @click="togglePainHistory(p.id)">趋势</button> -->
@@ -123,11 +125,9 @@
             暂无匹配的监测数据
           </div>
         </section>
-      </section>
+            </section>
 
-
-<!-- 病例管理视图 -->
-<section v-else-if="currentTab === 'patients'" class="patients-view">
+            <section v-else-if="currentTab === 'patients'" class="patients-view">
   <div class="breadcrumb">病人管理 > 病例列表</div>
   <div class="page-header">
     <h2 class="page-title">病人管理</h2>
@@ -207,9 +207,9 @@
       </tbody>
     </table>
   </div>
-</section>
-        
-<section v-else-if="currentTab === 'accounts'" class="accounts-view">
+            </section>
+
+            <section v-else-if="currentTab === 'accounts'" class="accounts-view">
   
   <div class="breadcrumb">系统管理 > 账户设置</div>
   <div class="page-header">
@@ -271,11 +271,9 @@
       </tbody>
     </table>
   </div>
-</section>
-
-
-
-
+            </section>
+          </div>
+        </TabPanelTransition>
       </div>
     </main>
   </div>
@@ -284,6 +282,7 @@
 <script setup>
 import { ref, computed, onMounted, reactive, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
+import TabPanelTransition from '@/components/TabPanelTransition.vue'
 import Chart from 'chart.js/auto';
 import { getUserList, deleteUser, changeUserRole, getAdminPatientList, getAdminRecentRecords } from '@/api/admin'
 
@@ -350,6 +349,8 @@ const showModal = (options) => {
   })
 }
 
+
+const TAB_ORDER = { dashboard: 0, patients: 1, accounts: 2 }
 
 const router = useRouter()
 const currentTab = ref('dashboard')
@@ -711,14 +712,11 @@ onMounted(() => {
 
 const logout = () => {
   if (confirm('确定退出系统？')) {
-    // 1. 清理掉登录时存入的所有标记
     localStorage.removeItem('access_token')
     localStorage.removeItem('role')
-    // 如果你之前还存过 refresh_token，也一并清理
+    localStorage.removeItem('username')
     localStorage.removeItem('refresh_token')
-
-    // 2. 跳转回登录页
-    router.push('/')
+    router.replace('/login')
   }
 }
 // 存储每个患者的图表实例，防止重复创建
@@ -849,14 +847,14 @@ const getPainLevelColor = (level) => {
   gap: 12px;
   cursor: pointer;
   color: #64748b;
-  transition: 0.2s;
+  border-radius: 0 8px 8px 0;
+  margin: 2px 0.5rem 2px 0;
 }
-.nav-item:hover { background: #f1f5f9; color: #0052D9; }
 .nav-item.active {
-  background: #eff6ff;
+  background: linear-gradient(90deg, #eff6ff 0%, rgba(239, 246, 255, 0.4) 100%);
   color: #0052D9;
-  border-right: 3px solid #0052D9;
   font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(0, 82, 217, 0.08);
 }
 
 .sidebar-footer {

@@ -1,9 +1,17 @@
-from flask import Blueprint, request, jsonify
-from ..core.auth_jwt import token_required  # 通用登录验证
-from ..db.base import db
-from ..models.user_model import User, DetectionRecord
+import logging
 from datetime import datetime
-import requests
+
+from flask import Blueprint, request, jsonify
+
+from ..core.auth_jwt import token_required
+from ..db.base import db
+from ..models.user_model import DetectionRecord
+from ..services.ai_client import AIServiceError, infer_upload
+from ..services.detection_service import group_records_by_patient, format_detection_record
+
+logger = logging.getLogger(__name__)
+
+ALLOWED_FUSION_METHODS = frozenset({"average", "weighted", "vote"})
 
 # 客户端蓝图
 client_bp = Blueprint('client', __name__, url_prefix='/api/client')
@@ -16,16 +24,7 @@ client_bp = Blueprint('client', __name__, url_prefix='/api/client')
 def get_detection_history(current_user):
     records = DetectionRecord.query.filter_by(user_id=current_user.id).order_by(DetectionRecord.detect_time.desc()).all()
 
-    result = []
-    for r in records:
-        result.append({
-            "id": r.id,
-            "patient_id": r.patient_id,
-            "detect_results": r.detect_results,
-            "detect_time": r.detect_time.strftime("%Y-%m-%d %H:%M:%S"),
-            "medical_advice": r.medical_advice
-        })
-
+    result = [format_detection_record(r) for r in records]
     return jsonify(code=200, data=result)
 
 # 测试接口
@@ -89,28 +88,19 @@ def detect_and_save(current_user):
             return jsonify(code=400, msg="请上传全部文件"), 400
         if not patient_name:
             return jsonify(code=400, msg="请输入病人姓名"), 400
-
-        ai_url = "http://egf-ai-service:5001/ai/infer-upload"
+        if fusion_method not in ALLOWED_FUSION_METHODS:
+            return jsonify(code=400, msg="无效的 fusion_method"), 400
 
         files = {
-            'video': (video.filename, video.read(), video.content_type),
-            'ecg': (ecg.filename, ecg.read(), ecg.content_type),
-            'gsr': (gsr.filename, gsr.read(), gsr.content_type),
+            "video": (video.filename, video.read(), video.content_type or "application/octet-stream"),
+            "ecg": (ecg.filename, ecg.read(), ecg.content_type or "text/csv"),
+            "gsr": (gsr.filename, gsr.read(), gsr.content_type or "text/csv"),
         }
+        form_data = {"fusion_method": fusion_method, "patient_name": patient_name}
 
-        data = {
-                'fusion_method': fusion_method,
-                 'patient_name': patient_name 
-                }
-
-        print("successfully saved files, starting prediction...")
-        ai_response = requests.post(ai_url, files=files, data=data, timeout=120)
-        ai_result = ai_response.json()
-
-        if ai_response.status_code != 200:
-            print("AI service error:", ai_result)
-            return jsonify(code=500, msg="AI服务错误", error=ai_result), 500
-        pain_level = ai_result.get('pain_level', 0)
+        logger.info("调用 AI 服务进行疼痛推理 patient=%s", patient_name)
+        ai_result = infer_upload(files, form_data)
+        pain_level = ai_result.get("pain_level", 0)
         record = DetectionRecord(
             user_id=current_user.id,
             patient_id=patient_name, 
@@ -123,10 +113,13 @@ def detect_and_save(current_user):
 
         return jsonify(code=200, data=ai_result)
 
-    except Exception as e:
+    except AIServiceError as exc:
         db.session.rollback()
-        print("错误详情：", str(e)) 
-        return jsonify(code=500, error=str(e)), 500
+        return jsonify(code=502, msg=str(exc), error=exc.detail), 502
+    except Exception as exc:
+        db.session.rollback()
+        logger.exception("检测推理失败")
+        return jsonify(code=500, msg="检测失败", error=str(exc)), 500
     
 # ------------------------------
 # 【医生专用】获取当前医生诊断的所有病人列表
@@ -138,34 +131,8 @@ def get_my_patients(current_user):
     返回当前登录医生的所有病人（去重），包含：
     病人ID、所有检测结果数组、所有检测时间数组（按时间先后排序）
     """
-    # 1. 获取当前医生的所有检测记录
-    all_records = DetectionRecord.query.filter_by(
-        user_id=current_user.id
-    ).all()
-
-    # 2. 按 patient_id 分组（去重）
-    patient_map = {}
-    for record in all_records:
-        pid = record.patient_id
-        if pid not in patient_map:
-            patient_map[pid] = []
-        patient_map[pid].append(record)
-
-    # 3. 组装返回数据
-    result = []
-    for patient_id, records in patient_map.items():
-        # 按时间正序排序（最早 → 最新）
-        sorted_records = sorted(records, key=lambda x: x.detect_time)
-        
-        # 收集所有结果和时间
-        total_result = [r.detect_results for r in sorted_records]
-        detect_time = [r.detect_time.strftime("%Y-%m-%d %H:%M:%S") for r in sorted_records]
-
-        result.append({
-            "patient_id": patient_id,
-            "total_result": total_result,    # 所有检测结果
-            "detect_time": detect_time        # 所有检测时间
-        })
+    all_records = DetectionRecord.query.filter_by(user_id=current_user.id).all()
+    result = group_records_by_patient(all_records)
 
     return jsonify(
         code=200,

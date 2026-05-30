@@ -29,7 +29,9 @@ export const useUserStore = defineStore('user', {
     },
     // 退出登录
     logout() {
-      localStorage.clear() // 退出时清理所有缓存
+      localStorage.removeItem('access_token')
+      localStorage.removeItem('role')
+      localStorage.removeItem('username')
       this.token = ''
       this.role = ''
       this.patientId = ''

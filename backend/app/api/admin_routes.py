@@ -1,7 +1,8 @@
 from flask import Blueprint, request, jsonify
 from ..db.base import db
 from ..models.user_model import User, DetectionRecord
-from ..core.auth_jwt import admin_required  # <-- 导入权限验证
+from ..core.auth_jwt import admin_required
+from ..services.detection_service import group_records_by_patient
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/api/admin')
 
@@ -111,43 +112,10 @@ def get_all_patients():
     获取所有病人信息：
     病人姓名(patient_id)、操作医生、所有检测结果、所有检测时间（按时间先后排序）
     """
-    # 1. 获取所有去重的病人 ID
-    distinct_patients = db.session.query(DetectionRecord.patient_id).distinct().all()
-    patient_ids = [p[0] for p in distinct_patients]
-    
-    result = []
-    
-    for patient_id in patient_ids:
-        # 2. 查询当前病人的 所有检测记录，按时间 正序（最早→最新）
-        all_records = (
-            DetectionRecord.query
-            .filter_by(patient_id=patient_id)
-            .order_by(DetectionRecord.detect_time.asc())  # 时间正序：最早在前，最新在后
-            .all()
-        )
-        
-        if not all_records:
-            continue
-        
-        # 3. 提取医生信息（取第一条记录的医生即可，同一个病人默认是同一个医生）
-        doctor = all_records[0].user
-        doctor_name = doctor.username if doctor else "未知医生"
-        
-        # 4. 遍历所有记录，收集 所有结果 + 所有时间
-        total_results = []
-        detect_times = []
-        for record in all_records:
-            total_results.append(record.detect_results)
-            detect_times.append(record.detect_time.strftime("%Y-%m-%d %H:%M:%S"))
-        
-        # 5. 组装返回数据
-        result.append({
-            "patient_id": patient_id,
-            "doctor": doctor_name,
-            "total_result": total_results,    # 所有检测结果数组
-            "detect_time": detect_times       # 所有检测时间数组
-        })
-    
+    all_records = DetectionRecord.query.order_by(DetectionRecord.detect_time.asc()).all()
+    result = group_records_by_patient(all_records, include_doctor=True)
+    patient_ids = [item["patient_id"] for item in result]
+
     return jsonify(
         code=200,
         total_patients=len(patient_ids),
@@ -172,20 +140,16 @@ def get_latest_5_detections():
         .all()
     )
 
-    result = []
-    for record in latest_records:
-        # 获取医生信息
-        doctor = record.user
-        doctor_name = doctor.username if doctor else "未知医生"
-
-        # 组装返回数据
-        result.append({
+    result = [
+        {
             "patient_id": record.patient_id,
-            "doctor": doctor_name,
+            "doctor": (record.user.username if record.user else "未知医生"),
             "detect_results": record.detect_results,
             "medical_advice": record.medical_advice,
-            "detect_time": record.detect_time.strftime("%Y-%m-%d %H:%M:%S")
-        })
+            "detect_time": record.detect_time.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        for record in latest_records
+    ]
 
     return jsonify(
         code=200,

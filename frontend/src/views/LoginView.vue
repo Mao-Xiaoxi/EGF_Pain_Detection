@@ -9,7 +9,7 @@
     <div class="login-card-wrapper">
       <div class="particle-flow"></div>
       
-      <div class="login-card">
+      <div class="login-card" :class="{ 'card-visible': cardReady }">
         <div class="logo-area">
           <div class="plus-icon-pulse-wrapper">
             <div class="pulse-ring"></div>
@@ -18,7 +18,11 @@
           <h2>EGF智慧系统</h2>
         </div>
         
-        <p class="subtitle">{{ isLogin ? '请登录您的账号' : '新用户注册中心' }}</p>
+        <transition name="auth-form" mode="out-in">
+          <p :key="isLogin ? 'login' : 'register'" class="subtitle">
+            {{ isLogin ? '请登录您的账号' : '新用户注册中心' }}
+          </p>
+        </transition>
         
         <div class="form-content">
           <div class="form-group">
@@ -33,8 +37,8 @@
             <div class="bar"></div>
           </div>
 
-          <transition name="fade-slide">
-            <div v-if="!isLogin" class="form-group">
+          <transition name="auth-form">
+            <div v-if="!isLogin" class="form-group confirm-field">
               <input v-model="form.confirmPassword" type="password" required />
               <label>确认密码</label>
               <div class="bar"></div>
@@ -48,7 +52,7 @@
         </button>
 
         <div class="switch-mode">
-          <span @click="isLogin = !isLogin">
+          <span @click="toggleAuthMode">
             {{ isLogin ? '还没有账号？点击申请注册' : '已有账号？返回登录界面' }}
           </span>
         </div>
@@ -58,15 +62,25 @@
 </template>
 
 <script setup>
-import { reactive, ref, computed } from 'vue'
+import { reactive, ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { login, register } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 
 const userStore = useUserStore()
 const router = useRouter()
-const isLogin = ref(true) // 状态：true 为登录，false 为注册
+const isLogin = ref(true)
 const loading = ref(false)
+const cardReady = ref(false)
+
+onMounted(() => {
+  requestAnimationFrame(() => {
+    cardReady.value = true
+  })
+})
+
+const toggleAuthMode = () => {
+  isLogin.value = !isLogin.value
+}
 const mouseX = ref(0)
 const mouseY = ref(0)
 
@@ -121,8 +135,13 @@ const handleSubmit = async () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: form.username, password: form.password })
     })
-    const result = await res.json()
-    console.log(result)
+    let result = {}
+    try {
+      result = await res.json()
+    } catch {
+      alert('服务器返回格式异常')
+      return
+    }
     if (res.ok && result.code === 200) {
       if (isLogin.value) { 
         localStorage.setItem('access_token', result.access_token)
@@ -139,11 +158,12 @@ const handleSubmit = async () => {
           }
         
 
-        if (result.role === 'admin') {  // 管理员登录
-          alert("欢迎尊贵的管理员大人登录喵~  ο(=•ω＜=)ρ⌒☆")
-          router.push('/server')
+        if (result.role === 'admin') {
+          await router.replace('/server')
+        } else if (result.role === 'pending') {
+          await router.replace('/dashboard')
         } else {
-          router.push('/dashboard')
+          await router.replace('/dashboard')
         }
       } else { // 注册成功
         alert("注册成功"), isLogin.value = true
@@ -202,12 +222,26 @@ const handleSubmit = async () => {
 .login-card-wrapper { position: relative; z-index: 10; }
 .login-card {
   background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(20px); 
+  backdrop-filter: blur(20px);
   padding: 3rem 2.5rem;
   border-radius: 28px;
   width: 380px;
   border: 1px solid rgba(255, 255, 255, 0.7);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.1);
+  opacity: 0;
+  transform: translateY(24px) scale(0.96);
+  transition:
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.login-card.card-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.confirm-field {
+  overflow: hidden;
 }
 
 .logo-area { display: flex; flex-direction: column; align-items: center; margin-bottom: 1rem; }
@@ -250,6 +284,11 @@ input:focus ~ .bar { width: 100%; }
 }
 @keyframes rotateFlow { 100% { transform: rotate(360deg); } }
 
-.fade-slide-enter-active, .fade-slide-leave-active { transition: 0.3s ease; }
-.fade-slide-enter-from, .fade-slide-leave-to { opacity: 0; transform: translateY(-10px); }
+.switch-mode span {
+  transition: color 0.25s ease, opacity 0.25s ease;
+}
+
+.switch-mode span:hover {
+  opacity: 0.85;
+}
 </style>

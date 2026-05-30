@@ -1,6 +1,6 @@
 <template>
   <div class="login-container">
-     <img class="logo" src="/public/logo.png" alt="疼痛检测系统logo" />
+     <img class="logo" src="/logo.png" alt="疼痛检测系统logo" />
     <span class="title">疼痛检测系统</span>
     <div class="btn-group">
       <button class="btn primary" @click="loginAsClient">登录为患者端</button>

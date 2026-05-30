@@ -45,6 +45,9 @@ services:
       - JWT_REFRESH_TOKEN_EXPIRES=${JWT_REFRESH_TOKEN_EXPIRES}
       - DEFAULT_ADMIN_USERNAME=${DEFAULT_ADMIN_USERNAME}
       - DEFAULT_ADMIN_PASSWORD=${DEFAULT_ADMIN_PASSWORD}
+      - AI_SERVICE_URL=http://ai_service:5001
+      - AI_SERVICE_INFER_TIMEOUT=120
+      - AI_SERVICE_HEALTH_TIMEOUT=5
     networks:
       - egf-network
     restart: unless-stopped
@@ -55,14 +58,13 @@ services:
       db:
         condition: service_healthy
       ai_service:
-        condition: service_started
-    # 健康检查
-#    healthcheck:
-#      test: ["CMD", "curl", "-f", "http://localhost:5000/api/auth/login"]
-#      interval: 30s
-#      timeout: 10s
-#      retries: 3
-#      start_period: 40s
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; r=urllib.request.urlopen('http://127.0.0.1:5000/api/health'); exit(0 if r.status==200 else 1)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
   # 前端Vue服务
   frontend:
@@ -83,7 +85,7 @@ services:
       - egf-network
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy
       ai_service:
         condition: service_started
     restart: unless-stopped
@@ -112,7 +114,7 @@ services:
     tty: true
     stdin_open: true
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request, json; r = urllib.request.urlopen('http://localhost:5001/ai/health'); d = json.loads(r.read()); assert d['status'] == 'healthy' and d['model_loaded'] == True\""]
+      test: ["CMD-SHELL", "python -c \"import urllib.request, json; r=urllib.request.urlopen('http://127.0.0.1:5001/ai/health?quick=1'); d=json.loads(r.read()); assert d.get('status')=='healthy' and d.get('model_loaded')\""]
       interval: 30s
       timeout: 10s
       retries: 3
