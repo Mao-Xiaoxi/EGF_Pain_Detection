@@ -8,6 +8,8 @@
 | [api.md](./api.md) | 后端 / AI / 医生端 / 管理员端 REST API |
 | [architecture.md](./architecture.md) | 系统架构、模块职责与扩展指引 |
 | [项目管理.md](./项目管理.md) | 功能清单与迭代进度 |
+| [test-plan.md](./test-plan.md) | 测试计划与鲁棒性检查表 |
+| [test-results.md](./test-results.md) | 测试执行结果与评估报告 |
 
 ## 服务端口（Docker 开发环境）
 

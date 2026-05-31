@@ -37,47 +37,19 @@ const router = createRouter({
   routes,
 })
 
-/**
- * 医生端：client、pending（待分配）
- * 管理端：仅 admin
- */
-function canAccessDashboard(role) {
-  return role === 'client' || role === 'pending'
-}
-
-function canAccessServer(role) {
-  return role === 'admin'
-}
+import { resolveAuthRedirect } from './guards'
 
 router.beforeEach((to, from, next) => {
-  const token = localStorage.getItem('access_token')
-  const role = localStorage.getItem('role') || ''
-
   if (!to.meta.requiresAuth) {
     return next()
   }
 
-  if (!token) {
-    return next({ path: '/login', replace: true })
-  }
+  const token = localStorage.getItem('access_token')
+  const role = localStorage.getItem('role') || ''
+  const decision = resolveAuthRedirect(to.path, token, role)
 
-  if (to.path === '/server') {
-    if (canAccessServer(role)) return next()
-    if (canAccessDashboard(role)) {
-      return next({ path: '/dashboard', replace: true })
-    }
-    return next({ path: '/login', replace: true })
-  }
-
-  if (to.path === '/dashboard') {
-    if (canAccessServer(role)) {
-      return next({ path: '/server', replace: true })
-    }
-    if (canAccessDashboard(role)) return next()
-    return next({ path: '/login', replace: true })
-  }
-
-  return next()
+  if (decision === true) return next()
+  return next(decision)
 })
 
 export default router
