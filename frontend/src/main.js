@@ -1,12 +1,17 @@
-// frontend/src/main.js
-import { createApp } from 'vue'
-import router from '@/router'  // 导入路由
+﻿import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import App from './App.vue'    // 导入根组件
-//import '@fortawesome/font-awesome-free/css/all.min.css'
+import router from '@/router'
+import App from './App.vue'
+import './style.css'
+import { useUserStore } from '@/stores/user'
 
-// 创建Vue实例并挂载路由
 const app = createApp(App)
-app.use(createPinia()) 
+const pinia = createPinia()
+
+app.use(pinia)
 app.use(router)
-app.mount('#app')  // 挂载到index.html的#app节点
+
+useUserStore(pinia).initUser()
+
+app.mount('#app')
+

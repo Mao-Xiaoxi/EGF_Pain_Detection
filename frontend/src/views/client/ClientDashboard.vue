@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="dashboard-view">
     <div v-if="userStore.role === 'pending'" class="pending-notice">
       <div class="notice-card">
@@ -11,9 +11,9 @@
 
     <div v-else-if="userStore.role === 'client'" class="dashboard-content">
       <section class="welcome-section">
-        <h2>工作台 👋</h2>
+        <h2>工作台</h2>
         <p>欢迎回来，您可以快速管理病例或启动新的疼痛检测任务。</p>
-        
+
         <div class="quick-actions">
           <div class="action-card" @click="goToPatients">
             <i class="fa fa-user"></i>
@@ -41,10 +41,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { useRouter } from 'vue-router'
-import axios from 'axios'
+import { getClientPatients } from '@/api/client'
+import { usePolling } from '@/composables/usePolling'
 
 defineOptions({
   name: 'ClientDashboard'
@@ -52,11 +53,8 @@ defineOptions({
 
 const userStore = useUserStore()
 const router = useRouter()
-
 const patientList = ref([])
 const totalPatientsCount = ref(0)
-
-let refreshTimer = null
 
 const totalDetectedCount = computed(() => {
   if (!patientList.value || patientList.value.length === 0) return 0
@@ -76,67 +74,28 @@ const goToDetection = () => {
 
 const fetchPatientList = async () => {
   try {
-    const response = await axios.get('/api/client/patients', {
-      headers: {
-        Authorization: 'Bearer ' + userStore.token
-      }
-    })
-    if (response.data && response.data.code === 200) {
-      patientList.value = response.data.data
-      totalPatientsCount.value = response.data.total_patients
-    }
+    const response = await getClientPatients()
+    patientList.value = response.data || []
+    totalPatientsCount.value = response.total_patients || 0
   } catch (error) {
     console.error('Fetch patients error:', error)
   }
 }
 
-onMounted(async () => {
-  userStore.initUser()
-  await fetchPatientList()
-  refreshTimer = setInterval(fetchPatientList, 60 * 1000)
-})
+const { startPolling } = usePolling(fetchPatientList)
 
-onBeforeUnmount(() => {
-  if (refreshTimer) {
-    clearInterval(refreshTimer)
-    refreshTimer = null
-  }
+onMounted(async () => {
+  await fetchPatientList()
+  startPolling()
 })
 </script>
 
 <style scoped>
-.dashboard-view {
-  width: 100%;
-}
-
-.pending-notice {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 400px;
-}
-.notice-card {
-  text-align: center;
-  padding: 40px;
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-}
-.notice-card i {
-  font-size: 40px;
-  color: #0052D9;
-  margin-bottom: 16px;
-}
-.update-btn { 
-  background: #0052D9; 
-  border: 1px solid #e2e8f0; 
-  padding: 10px 20px; 
-  border-radius: 20px; 
-  cursor: pointer; 
-  font-weight: 500; 
-  transition: 0.2s; 
-}
-
+.dashboard-view { width: 100%; }
+.pending-notice { display: flex; justify-content: center; align-items: center; height: 400px; }
+.notice-card { text-align: center; padding: 40px; background: #fff; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+.notice-card i { font-size: 40px; color: #0052D9; margin-bottom: 16px; }
+.update-btn { background: #0052D9; border: 1px solid #e2e8f0; padding: 10px 20px; border-radius: 20px; cursor: pointer; font-weight: 500; transition: 0.2s; }
 .welcome-section { margin-bottom: 2rem; }
 .quick-actions { display: flex; gap: 20px; margin: 2rem 0; }
 .action-card { flex: 1; padding: 2rem; background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; gap: 15px; cursor: pointer; transition: 0.2s; }
@@ -144,9 +103,9 @@ onBeforeUnmount(() => {
 .action-card:hover { transform: translateY(-5px); box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
 .action-card.primary { background: #0052D9; color: white; }
 .action-card.primary i { color: white; }
-
 .stat-cards { display: flex; gap: 20px; margin-top: 1.5rem; }
 .stat-card { background: #fff; padding: 1.5rem; border-radius: 12px; border: 1px solid #e2e8f0; flex: 1; }
 .stat-label { color: #64748b; font-size: 0.9rem; }
 .stat-value { display: block; font-size: 1.8rem; font-weight: bold; margin-top: 5px; color: #0052D9; }
 </style>
+
