@@ -75,3 +75,35 @@ def test_ai_client_connection_error(app_context):
             with pytest.raises(AIServiceError) as exc:
                 infer_upload({"video": ("v.mp4", b"1", "video/mp4")}, {"fusion_method": "average"})
             assert "不可用" in str(exc.value)
+
+
+def test_ai_client_non_json_response(app_context):
+    with app_context.app_context():
+        with patch("app.services.ai_client.requests.post") as mock_post:
+            mock_resp = MagicMock()
+            mock_resp.status_code = 200
+            mock_resp.json.side_effect = ValueError("not json")
+            mock_post.return_value = mock_resp
+
+            with pytest.raises(AIServiceError) as exc:
+                infer_upload(
+                    {"video": ("v.mp4", b"1", "video/mp4")},
+                    {"fusion_method": "average"},
+                )
+            assert "格式异常" in str(exc.value)
+
+
+def test_ai_client_incomplete_success_payload(app_context):
+    with app_context.app_context():
+        with patch("app.services.ai_client.requests.post") as mock_post:
+            mock_resp = MagicMock()
+            mock_resp.status_code = 200
+            mock_resp.json.return_value = {"prob": [1.0]}
+            mock_post.return_value = mock_resp
+
+            with pytest.raises(AIServiceError) as exc:
+                infer_upload(
+                    {"video": ("v.mp4", b"1", "video/mp4")},
+                    {"fusion_method": "average"},
+                )
+            assert "不完整" in str(exc.value)

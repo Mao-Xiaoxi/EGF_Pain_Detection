@@ -91,6 +91,25 @@ ECG_Pain_Detection/
 - `backend/`、`ai_service/`：修改 Python 代码后 Flask 自动重启
 - `frontend/`：Vite HMR
 
+### 运行测试
+
+```bash
+# AI 服务参数、文件读取等单元测试
+cd ai_service && PYTHONPATH=. python -m pytest tests/ -q
+
+# 后端测试；本地无 PostgreSQL 时，依赖数据库的集成测试会自动跳过
+cd backend && PYTHONPATH=. python -m pytest tests/ -q
+
+# 前端路由守卫、Token 工具和页面过渡测试
+cd frontend && npm run test
+```
+
+完整回归建议使用 Docker/PostgreSQL 环境：
+
+```bash
+./scripts/run-tests.sh
+```
+
 ### 依赖更新后重建
 
 ```bash
@@ -116,12 +135,15 @@ docker compose down -v
 ## 扩展新模块（简要）
 
 1. **后端 API**：新增 `app/api/*_routes.py` → `create_app()` 注册 Blueprint → 复杂逻辑放入 `app/services/`
-2. **AI 模型**：在 `ai_service/app/core/` 下新建模型目录 → 在 `ai_routes.py` 增加路由
-3. **前端页面**：新增 `views/*.vue` → `router/index.js` → `src/api/*.js`
-4. 更新 `docs/api.md` 与 `docs/architecture.md`
+2. **请求校验**：后端通用校验放入 `backend/app/utils/validators.py`，AI 上传/路径校验放入 `ai_service/app/utils/validators.py`
+3. **AI 模型**：在 `ai_service/app/core/` 下新建模型目录 → 在 `ai_routes.py` 增加路由
+4. **前端页面**：新增 `views/*.vue` → `router/index.js` → `src/api/*.js`
+5. 更新 `docs/api.md` 与 `docs/architecture.md`
 
 ## 编码规范
 
 - Python：PEP 8
+- 路由层只做参数读取、权限校验和响应封装；复用逻辑放入 `services/` 或 `utils/`
+- 新增接口必须同步更新 [docs/api.md](docs/api.md)，新增边界行为必须补充测试
 - Vue：组件按 views / components / api 分层
 - Git 提交：建议遵循 Conventional Commits

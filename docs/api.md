@@ -1,584 +1,388 @@
-# 医疗系统后端 API 接口文档
+# EGF 多模态疼痛评估系统 API 文档
 
-**文档版本**：1.0  
-**基础路径说明**：各模块基础路径见具体章节  
-**数据格式**：请求与响应均为 `JSON`  
-**令牌规范**：除特别说明外，需要认证的接口需在请求头携带：`Authorization: Bearer {access_token}`
-
----
-
-## 目录
-
-- [1. 认证授权接口（backend）](#1-认证授权接口backend)
-- [2. AI服务接口（ai_service）](#2-ai服务接口ai_service)
-- [3. 管理员后台接口](#3-管理员后台接口)
-- [4. 医生端接口（client）](#4-医生端接口client)
+**文档版本**：2.0
+**更新日期**：2026-06-08
+**后端基础地址**：`http://localhost:9999`
+**AI 服务基础地址**：`http://localhost:5001`
+**认证方式**：除公开接口外，请求头携带 `Authorization: Bearer {token}`
 
 ---
 
-## 1. 认证授权接口（backend）
+## 1. 通用约定
 
-**基础路径**：`/api/auth`  
-**黑名单机制**：登出后令牌立即失效，无法复用
+### 1.1 后端响应格式
 
-### 1.1 用户登录
-
-- **接口地址**：`POST /api/auth/login`
-- **接口说明**：用户账号密码登录，返回双令牌（访问令牌 + 刷新令牌）
-- **权限要求**：公开接口
-
-#### 请求参数
-
-| 参数名   | 类型   | 必填 | 说明        |
-| -------- | ------ | ---- | ----------- |
-| username | string | 是   | 患者ID/账号 |
-| password | string | 是   | 登录密码    |
-
-#### 请求示例
-
-```json
-{
-    "username": "patient001",
-    "password": "123456"
-}
-```
-
-#### 成功响应 (200)
-
-```json
-{
-    "code": 200,
-    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "role": "client"
-}
-```
-
-> `role` 取值：`client`（普通患者） / `admin`（管理员）
-
-#### 失败响应
-
-| 状态码 | 响应体                          | 说明             |
-| ------ | ------------------------------- | ---------------- |
-| 400    | `{"code":400,"msg":"参数错误"}` | 缺少必填参数     |
-| 401    | `{"code":401,"role":"unknow"}`  | 用户名或密码错误 |
-| 401    | `{"code":402,"role":"unknow"}`  | 用户不存在       |
-
----
-
-### 1.2 用户注册
-
-- **接口地址**：`POST /api/auth/register`
-- **接口说明**：注册普通患者账号，默认角色为 `client`
-- **权限要求**：公开接口
-
-#### 请求参数
-
-| 参数名   | 类型   | 必填 | 说明               |
-| -------- | ------ | ---- | ------------------ |
-| username | string | 是   | 患者ID（唯一）     |
-| password | string | 是   | 登录密码           |
-| name     | string | 否   | 患者姓名，默认未知 |
-
-#### 请求示例
-
-```json
-{
-    "username": "patient001",
-    "password": "123456",
-    "name": "张三"
-}
-```
-
-#### 成功响应 (200)
-
-```json
-{
-    "code": 200,
-    "msg": "注册成功"
-}
-```
-
-#### 失败响应 (400)
-
-```json
-{
-    "code": 400,
-    "msg": "用户名已存在"
-}
-```
-
----
-
-### 1.3 刷新访问令牌
-
-- **接口地址**：`POST /api/auth/refresh`
-- **接口说明**：`access_token` 过期后，使用 `refresh_token` 刷新，无需重新登录
-- **权限要求**：仅允许携带 `refresh_token` 访问（请求头使用 `Bearer {refresh_token}`）
-
-#### 请求头
-
-```
-Authorization: Bearer {refresh_token}
-```
-
-#### 请求参数
-
-无
-
-#### 成功响应 (200)
-
-```json
-{
-    "code": 200,
-    "access_token": "新的访问令牌"
-}
-```
-
-#### 失败响应
-
-- `401`：刷新令牌无效/过期/已拉黑
-
----
-
-### 1.4 用户登出
-
-- **接口地址**：`POST /api/auth/logout`
-- **接口说明**：将当前令牌加入黑名单，登出后立即失效
-- **权限要求**：登录用户（携带有效 `access_token`）
-
-#### 请求头
-
-```
-Authorization: Bearer {access_token}
-```
-
-#### 请求参数
-
-无
-
-#### 成功响应 (200)
-
-```json
-{
-    "code": 200,
-    "msg": "登出成功，当前令牌已失效"
-}
-```
-
-#### 失败响应
-
-- `401`：令牌无效/已过期/已拉黑
-
----
-
-### 1.6 公共错误说明
-
-| 响应信息                 | 含义                      |
-| ------------------------ | ------------------------- |
-| `Token has been revoked` | 令牌已登出/拉黑，无法使用 |
-| `401 未授权`             | 令牌缺失/无效/过期        |
-| `403 权限不足`           | 无接口操作权限            |
-
----
-
-## 2. AI服务接口（ai_service）
-
-**基础路径**：`/ai`  
-**权限要求**：所有接口均为公开，无需认证
-
-### 2.1 健康检查
-
-- **接口地址**：`GET /ai/health`
-- **接口说明**：使用随机向量调用模型推理，验证模型是否正常工作并已成功加载
-
-#### 请求参数
-
-无
-
-#### 成功响应 (200)
-
-```json
-{
-    "status": "healthy",
-    "model_loaded": true
-}
-```
+后端 `backend` 业务接口统一返回 JSON，并尽量包含：
 
 | 字段 | 类型 | 说明 |
-| ---- | ---- | ---- |
-| status | string | 健康状态，`healthy` 表示正常 |
-| model_loaded | boolean | 模型是否成功加载 |
+|------|------|------|
+| code | int | 业务状态码，成功为 `200` |
+| msg | string | 可选，面向前端展示或调试的说明 |
+| data | object/array | 可选，接口数据 |
 
-#### 失败响应 (500)
+常见 HTTP 状态码：
 
-```json
-{
-    "status": "unhealthy",
-    "model_loaded": false,
-    "error": "错误信息"
-}
-```
+| 状态码 | 说明 |
+|--------|------|
+| 200 | 请求成功 |
+| 400 | 请求体、路径参数或表单字段不合法 |
+| 401 | 未登录、Token 无效、Token 过期或已登出 |
+| 403 | 已登录但角色权限不足 |
+| 404 | 资源或接口不存在 |
+| 409 | 唯一性冲突，例如用户名已存在 |
+| 413 | 上传文件超过服务限制 |
+| 500 | 服务端内部错误 |
+| 502 | 后端调用 AI 服务失败 |
 
----
+### 1.2 角色与 Token
 
-### 2.2 获取模型列表
+| 角色 | 说明 |
+|------|------|
+| admin | 管理员，可管理用户和全局检测记录 |
+| client | 医生端/业务端用户，可上传推理并查看自己名下病人 |
+| pending | 已注册但尚未由管理员分配权限 |
 
-- **接口地址**：`GET /ai/models`
-- **接口说明**：获取AI服务可用的模型列表
+登录成功会返回 `access_token` 和 `refresh_token`。普通接口使用 `access_token`，刷新接口使用 `refresh_token`。
 
-#### 请求参数
+### 1.3 融合方法
 
-无
-
-#### 成功响应 (200)
-
-```json
-[
-    "EGFmodel"
-]
-```
-
----
-
-### 2.3 推理（路径方式）
-
-- **接口地址**：`POST /ai/infer`
-- **接口说明**：通过服务器上的文件路径进行多模态疼痛预测推理
-
-#### 请求参数
-
-| 参数名          | 类型   | 必填 | 说明                                                         |
-| --------------- | ------ | ---- | ------------------------------------------------------------ |
-| file_path       | object | 是   | 文件路径对象                                                 |
-| file_path.video | string | 是   | 视频文件路径（mp4）                                          |
-| file_path.ecg   | string | 是   | ECG信号文件路径（csv，制表符分隔）                           |
-| file_path.gsr   | string | 是   | GSR信号文件路径（csv，制表符分隔）                           |
-| fusion_method   | string | 是   | 融合方法，可选 `average`（平均）、`weighted`（加权）、`vote`（投票） |
-
-#### 请求示例
-
-```json
-{
-    "file_path": {
-        "video": "/data/video.mp4",
-        "ecg": "/data/ecg.csv",
-        "gsr": "/data/gsr.csv"
-    },
-    "fusion_method": "average"
-}
-```
-
-#### 成功响应 (200)
-
-```json
-{
-    "pain_level": 2,
-    "prob": [0.05, 0.15, 0.60, 0.15, 0.05],
-    "fusion_method": "average",
-    "details": {
-        "ecg": {
-            "pain_level": 2,
-            "prob": [0.04, 0.12, 0.65, 0.14, 0.05]
-        },
-        "gsr": {
-            "pain_level": 1,
-            "prob": [0.08, 0.42, 0.35, 0.10, 0.05]
-        },
-        "facial": {
-            "pain_level": 3,
-            "prob": [0.03, 0.08, 0.20, 0.55, 0.14]
-        }
-    }
-}
-```
-
-| 字段 | 类型 | 说明 |
-| ---- | ---- | ---- |
-| pain_level | int | 融合后的最终疼痛等级（0-4） |
-| prob | float[] | 融合后的各类别概率分布，长度为5，总和为1 |
-| fusion_method | string | 本次使用的融合方法 |
-| details.ecg | object | ECG模型单独预测结果 |
-| details.gsr | object | GSR模型单独预测结果 |
-| details.facial | object | 面部视频模型单独预测结果 |
-
-> **疼痛等级说明**：0=无疼痛，1=轻度疼痛，2=中度疼痛，3=重度疼痛，4=剧烈疼痛
-
-#### 失败响应
-
-| 状态码 | 响应体                           | 说明                  |
-| ------ | -------------------------------- | --------------------- |
-| 400    | `{"error": "Missing file_path"}` | 缺少 `file_path` 参数 |
-| 500    | `{"error": "错误信息"}`          | 服务器内部错误        |
+| 值 | 说明 |
+|----|------|
+| average | 三个模型概率算术平均 |
+| weighted | 加权平均，当前默认权重均为 1/3 |
+| vote | 三个模型预测类别多数投票，概率字段仍返回平均概率 |
 
 ---
 
-### 2.4 推理（上传方式）
+## 2. 认证授权接口
 
-- **接口地址**：`POST /ai/infer-upload`
-- **接口说明**：通过文件上传进行多模态疼痛预测推理（推荐使用）
+基础路径：`/api/auth`
 
-#### 请求参数（multipart/form-data）
+### 2.1 登录
 
-| 参数名        | 类型   | 必填 | 说明                                              |
-| ------------- | ------ | ---- |-------------------------------------------------|
-| video         | file   | 是   | 视频文件（mp4）                                   |
-| ecg           | file   | 是   | ECG信号文件（csv，制表符分隔）                    |
-| gsr           | file   | 是   | GSR信号文件（csv，制表符分隔）                    |
-| fusion_method | string | 是   | 融合方法，可选 `average`、`weighted`、`vote`      |
+`POST /api/auth/login`
 
-#### 成功响应 (200)
+权限：公开
 
-响应格式与 2.3 节相同，包含 `pain_level`、`prob`、`fusion_method` 和 `details` 字段。
-
-#### 失败响应
-
-| 状态码 | 响应体                                | 说明             |
-| ------ | ------------------------------------- | ---------------- |
-| 400    | `{"error": "Missing required files"}` | 缺少必要文件     |
-| 400    | `{"error": "Missing fusion_method"}`  | 缺少融合方法参数 |
-| 500    | `{"error": "错误信息"}`               | 服务器内部错误   |
-
----
-
-### 2.5 融合方法说明
-
-| 方法      | 描述                                       |
-| --------- | ------------------------------------------ |
-| average   | 三个模型预测概率取算术平均                 |
-| weighted  | 加权平均（默认权重各 1/3）                 |
-| vote      | 多数投票，选择出现次数最多的疼痛等级       |
-
----
-
-## 3. 管理员后台接口
-
-**基础路径**：`/api/admin`  
-**权限要求**：所有接口必须携带有效管理员 `access_token`（`Authorization: Bearer {管理员登录Token}`）
-
-### 3.1 获取用户列表
-
-- **请求方式**：`GET`
-- **接口地址**：`/api/admin/users`
-
-#### 成功返回 (200)
+请求体：
 
 ```json
 {
-    "code": 200,
-    "data": [
-        {
-            "id": 1,
-            "username": "admin",
-            "role": "admin",
-            "created_at": "2026-05-06 15:40:00"
-        },
-        {
-            "id": 2,
-            "username": "patient001",
-            "role": "client",
-            "created_at": "2026-05-06 15:42:00"
-        }
-    ]
+  "username": "doctor01",
+  "password": "123456"
 }
 ```
 
----
-
-### 3.2 创建用户（可分配角色）
-
-- **请求方式**：`POST`
-- **接口地址**：`/api/admin/user/create`
-
-#### 请求体
-
-```json
-{
-    "username": "test123",
-    "password": "123456",
-    "role": "client"
-}
-```
-
-- `role` 可选值：`admin`、`client`、`pending`（默认 `pending`）
-
-#### 成功返回 (200)
-
-```json
-{
-    "code": 200,
-    "msg": "用户创建成功",
-    "data": {
-        "id": 5,
-        "username": "test123",
-        "role": "client"
-    }
-}
-```
-
-#### 失败响应
-
-| code | 说明              |
-| ---- | ----------------- |
-| 400  | 参数错误/无效角色 |
-| 409  | 用户名已存在      |
-
----
-
-### 3.3 修改用户角色
-
-- **请求方式**：`POST`
-- **接口地址**：`/api/admin/user/change-role/{user_id}`
-
-#### 路径参数
-
-| 参数名  | 类型 | 说明       |
-| ------- | ---- | ---------- |
-| user_id | int  | 用户唯一ID |
-
-#### 请求体
-
-```json
-{
-    "role": "client"
-}
-```
-
-#### 成功返回 (200)
-
-```json
-{
-    "code": 200,
-    "msg": "权限修改成功"
-}
-```
-
-#### 失败响应
-
-| code | 说明       |
-| ---- | ---------- |
-| 400  | 无效角色   |
-| 404  | 用户不存在 |
-
----
-
-### 3.4 删除用户
-
-- **请求方式**：`DELETE`
-- **接口地址**：`/api/admin/user/delete/{user_id}`
-
-#### 路径参数
-
-| 参数名  | 类型 | 说明       |
-| ------- | ---- | ---------- |
-| user_id | int  | 用户唯一ID |
-
-#### 成功返回 (200)
-
-```json
-{
-    "code": 200,
-    "msg": "用户删除成功"
-}
-```
-
-#### 失败响应
-
-| code | 说明               |
-| ---- | ------------------ |
-| 403  | 禁止删除管理员账号 |
-| 404  | 用户不存在         |
-
----
-
-### 3.5 获取所有不重复患者 ID 列表
-
-- **请求方式**：`GET`
-- **接口地址**：`/api/admin/patients`
-
-#### 成功返回 (200)
-
-```json
-{
-    "code": 200,
-    "data": [
-        '...'
-    ]
-}
-```
-
-### 3.6 通用状态码说明（管理员接口）
-
-| code | 说明                      |
-| ---- | ------------------------- |
-| 200  | 操作成功                  |
-| 400  | 参数错误 / 无效角色       |
-| 401  | 未登录 / Token 无效       |
-| 403  | 无管理员权限              |
-| 404  | 用户不存在 / 接口路径错误 |
-| 409  | 用户名已存在              |
-
----
-
-### 3.7 获取系统所有病人（去重）
-
-- **请求方式**：`GET`
-- **接口地址**：`/api/admin/patients`
-- **权限要求**：管理员
-
-#### 成功返回 (200)
+成功响应：
 
 ```json
 {
   "code": 200,
-  "total_patients": 2,
+  "access_token": "access.jwt",
+  "refresh_token": "refresh.jwt",
+  "role": "client",
+  "status": "active"
+}
+```
+
+pending 用户登录也返回 200，但 `status` 为 `pending`：
+
+```json
+{
+  "code": 200,
+  "access_token": "access.jwt",
+  "refresh_token": "refresh.jwt",
+  "role": "pending",
+  "status": "pending",
+  "msg": "账号待分配权限，请等待管理员审核"
+}
+```
+
+失败响应：
+
+| 状态码 | 示例 | 说明 |
+|--------|------|------|
+| 400 | `{"code":400,"msg":"缺少或为空: username"}` | 缺少用户名或密码 |
+| 401 | `{"code":401,"role":"unknown","msg":"用户名或密码错误"}` | 用户不存在或密码错误 |
+
+### 2.2 注册
+
+`POST /api/auth/register`
+
+权限：公开；如果请求 `admin` 或 `client` 角色，必须使用管理员 Token。
+
+请求体：
+
+```json
+{
+  "username": "doctor02",
+  "password": "123456",
+  "name": "张三",
+  "role": "pending"
+}
+```
+
+字段说明：
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| username | string | 是 | 唯一账号，最长 80 字符 |
+| password | string | 是 | 登录密码 |
+| name | string | 否 | 兼容字段，当前用户表不单独存储 |
+| role | string | 否 | 默认 `pending`；公开注册不能直接设置 `admin/client` |
+
+成功响应：
+
+```json
+{
+  "code": 200,
+  "msg": "注册成功，请等待管理员分配权限"
+}
+```
+
+失败响应：
+
+| 状态码 | 说明 |
+|--------|------|
+| 400 | 参数为空、长度超限或用户名已存在 |
+| 403 | 非管理员尝试注册 `admin/client` 角色 |
+
+### 2.3 刷新访问令牌
+
+`POST /api/auth/refresh`
+
+权限：必须携带 `refresh_token`
+
+成功响应：
+
+```json
+{
+  "code": 200,
+  "access_token": "new.access.jwt"
+}
+```
+
+### 2.4 登出
+
+`POST /api/auth/logout`
+
+权限：登录用户
+
+成功响应：
+
+```json
+{
+  "code": 200,
+  "msg": "登出成功，当前令牌已失效"
+}
+```
+
+### 2.5 查询当前权限
+
+`GET /api/auth/check-permission`
+
+权限：登录用户
+
+成功响应：
+
+```json
+{
+  "code": 200,
+  "username": "doctor01",
+  "role": "client",
+  "status": "active"
+}
+```
+
+### 2.6 分配用户角色
+
+`POST /api/auth/assign-role`
+
+权限：管理员
+
+请求体：
+
+```json
+{
+  "username": "doctor02",
+  "role": "client"
+}
+```
+
+说明：
+
+- `role` 仅允许 `admin` 或 `client`。
+- 禁止修改默认管理员账号角色，默认账号由 `DEFAULT_ADMIN_USERNAME` 配置。
+
+### 2.7 获取待审核用户
+
+`GET /api/auth/pending-users`
+
+权限：管理员
+
+成功响应：
+
+```json
+{
+  "code": 200,
+  "data": [
+    {
+      "id": 2,
+      "username": "doctor02",
+      "created_at": "2026-06-08 17:30:00"
+    }
+  ],
+  "count": 1
+}
+```
+
+---
+
+## 3. 后端健康检查
+
+### 3.1 服务与依赖探活
+
+`GET /api/health`
+
+权限：公开
+
+成功响应固定返回 HTTP 200；依赖异常时 `data.status` 为 `degraded`，便于容器编排不误杀进程。
+
+```json
+{
+  "code": 200,
+  "data": {
+    "service": "backend",
+    "status": "healthy",
+    "checks": {
+      "database": "ok",
+      "ai_service": "ok"
+    }
+  }
+}
+```
+
+---
+
+## 4. 管理员接口
+
+基础路径：`/api/admin`
+权限：所有接口均要求管理员 `access_token`
+
+### 4.1 获取用户列表
+
+`GET /api/admin/users`
+
+响应：
+
+```json
+{
+  "code": 200,
+  "data": [
+    {
+      "id": 1,
+      "username": "admin",
+      "role": "admin",
+      "created_at": "2026-06-08 17:30:00"
+    }
+  ]
+}
+```
+
+### 4.2 创建用户
+
+`POST /api/admin/user/create`
+
+请求体：
+
+```json
+{
+  "username": "doctor03",
+  "password": "123456",
+  "role": "client"
+}
+```
+
+字段说明：
+
+| 字段 | 必填 | 说明 |
+|------|------|------|
+| username | 是 | 唯一账号，最长 80 字符 |
+| password | 是 | 密码 |
+| role | 否 | `admin`、`client`、`pending`，默认 `pending` |
+
+失败状态：`400` 参数错误，`409` 用户名已存在。
+
+### 4.3 修改用户角色
+
+`POST /api/admin/user/change-role/{user_id}`
+
+请求体：
+
+```json
+{
+  "role": "client"
+}
+```
+
+说明：`role` 可为 `admin/client/pending`；默认管理员账号不可改为非管理员。
+
+### 4.4 删除用户
+
+`DELETE /api/admin/user/delete/{user_id}`
+
+说明：默认管理员账号不可删除。删除普通用户时，数据库外键级联删除其检测记录。
+
+### 4.5 获取所有病人聚合列表
+
+`GET /api/admin/patients`
+
+响应：
+
+```json
+{
+  "code": 200,
+  "total_patients": 1,
   "data": [
     {
       "patient_id": "张三",
       "doctor": "doctor01",
       "total_result": [[2.0], [3.0]],
-      "detect_time": ["2026-05-01 10:00:00", "2026-05-02 11:00:00"]
+      "detect_time": ["2026-06-08 10:00:00", "2026-06-08 11:00:00"]
     }
   ],
   "msg": "Get all patients successfully"
 }
 ```
 
----
+### 4.6 获取最近 5 条检测记录
 
-### 3.8 获取最近 5 条检测记录
+`GET /api/admin/detections/latest`
 
-- **请求方式**：`GET`
-- **接口地址**：`/api/admin/detections/latest`
-- **权限要求**：管理员
-
-#### 成功返回 (200)
+响应：
 
 ```json
 {
   "code": 200,
   "data": [
     {
+      "id": 10,
       "patient_id": "张三",
       "doctor": "doctor01",
       "detect_results": [2.0],
       "medical_advice": "疼痛等级: 2",
-      "detect_time": "2026-05-06 15:40:00"
+      "detect_time": "2026-06-08 17:30:00"
     }
   ],
   "msg": "Get latest 5 detections successfully"
 }
 ```
 
----
+### 4.7 删除指定病人的全部检测记录
 
-### 3.9 全局删除病人全部检测记录
+`DELETE /api/admin/patient/delete/{patient_id}`
 
-- **请求方式**：`DELETE`
-- **接口地址**：`/api/admin/patient/delete/{patient_id}`
-- **权限要求**：管理员
-
-#### 成功返回 (200)
+响应：
 
 ```json
 {
@@ -588,15 +392,11 @@ Authorization: Bearer {access_token}
 }
 ```
 
----
+### 4.8 获取系统患者总数
 
-### 3.10 获取系统患者总数（去重）
+`GET /api/admin/patients/count`
 
-- **请求方式**：`GET`
-- **接口地址**：`/api/admin/patients/count`
-- **权限要求**：管理员
-
-#### 成功返回 (200)
+响应：
 
 ```json
 {
@@ -610,17 +410,16 @@ Authorization: Bearer {access_token}
 
 ---
 
-## 4. 医生端接口（client）
+## 5. 医生端接口
 
-**基础路径**：`/api/client`  
-**权限要求**：登录用户且角色为 `client`（`Authorization: Bearer {access_token}`）
+基础路径：`/api/client`
+权限：登录用户。当前实现允许 `pending` 用户访问医生端基础页面，避免审核前端出现重定向循环；上传推理应在业务上只开放给已审核用户。
 
-### 4.1 获取检测历史
+### 5.1 获取当前用户检测历史
 
-- **请求方式**：`GET`
-- **接口地址**：`/api/client/detection/history`
+`GET /api/client/detection/history`
 
-#### 成功返回 (200)
+响应：
 
 ```json
 {
@@ -631,42 +430,53 @@ Authorization: Bearer {access_token}
       "patient_id": "张三",
       "detect_results": [2.0],
       "medical_advice": "疼痛等级: 2",
-      "detect_time": "2026-05-06 15:40:00"
+      "detect_time": "2026-06-08 17:30:00"
     }
   ]
 }
 ```
 
----
+### 5.2 上传三模态文件并保存推理记录
 
-### 4.2 上传文件并推理（保存记录）
+`POST /api/client/detection/infer-upload`
 
-- **请求方式**：`POST`
-- **接口地址**：`/api/client/detection/infer-upload`
-- **Content-Type**：`multipart/form-data`
+Content-Type：`multipart/form-data`
 
-#### 请求参数
+字段：
 
-| 参数名        | 类型   | 必填 | 说明 |
-| ------------- | ------ | ---- | ---- |
-| video         | file   | 是   | 面部视频 mp4 |
-| ecg           | file   | 是   | ECG 信号 csv（制表符分隔） |
-| gsr           | file   | 是   | GSR 信号 csv |
-| fusion_method | string | 否   | 融合方法，默认 `average` |
-| patient_name  | string | 是   | 病人姓名/标识 |
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| video | file | 是 | 面部视频，AI 服务支持 `mp4/avi/mov/mkv` |
+| ecg | file | 是 | ECG 信号，AI 服务支持 `csv/txt/tsv` |
+| gsr | file | 是 | GSR 信号，AI 服务支持 `csv/txt/tsv` |
+| fusion_method | string | 否 | 默认 `average`，可选 `average/weighted/vote` |
+| patient_name | string | 是 | 病人姓名或标识，最长 80 字符 |
 
-#### 成功返回 (200)
+成功响应：
 
-响应体为 AI 推理结果（含 `pain_level`、`prob`、`details`），同时写入数据库。
+```json
+{
+  "code": 200,
+  "data": {
+    "pain_level": 2,
+    "prob": [0.05, 0.15, 0.6, 0.15, 0.05],
+    "fusion_method": "average",
+    "details": {
+      "ecg": {"pain_level": 2, "prob": [0.04, 0.12, 0.65, 0.14, 0.05]},
+      "gsr": {"pain_level": 1, "prob": [0.08, 0.42, 0.35, 0.1, 0.05]},
+      "facial": {"pain_level": 3, "prob": [0.03, 0.08, 0.2, 0.55, 0.14]}
+    }
+  }
+}
+```
 
----
+失败状态：`400` 表单缺失或融合方法不合法，`502` AI 服务不可用/超时/返回异常，`500` 保存记录失败。
 
-### 4.3 获取当前医生的病人列表
+### 5.3 获取当前用户名下病人列表
 
-- **请求方式**：`GET`
-- **接口地址**：`/api/client/patients`
+`GET /api/client/patients`
 
-#### 成功返回 (200)
+响应：
 
 ```json
 {
@@ -676,51 +486,160 @@ Authorization: Bearer {access_token}
     {
       "patient_id": "张三",
       "total_result": [[2.0], [3.0]],
-      "detect_time": ["2026-05-01 10:00:00", "2026-05-02 11:00:00"]
+      "detect_time": ["2026-06-08 10:00:00", "2026-06-08 11:00:00"]
     }
   ],
   "msg": "Get my patients successfully"
 }
 ```
 
+### 5.4 删除当前用户名下某病人的全部记录
+
+`DELETE /api/client/patient/delete/{patient_id}`
+
+说明：只删除当前登录用户自己的记录。
+
+### 5.5 删除单条检测记录
+
+`DELETE /api/client/detection/delete/{record_id}`
+
+说明：只允许删除当前登录用户自己的记录。
+
+### 5.6 开发测试写入接口
+
+`POST /api/client/test/save_detection`
+
+说明：仅用于开发联调，不上传文件、不调用 AI，直接写入模拟检测记录。
+
 ---
 
-### 4.4 删除病人全部检测记录
+## 6. AI 服务接口
 
-- **请求方式**：`DELETE`
-- **接口地址**：`/api/client/patient/delete/{patient_id}`
-- **说明**：仅删除当前医生名下的记录
+基础路径：`/ai`
+权限：公开，建议只在内网或由后端服务访问。
 
-#### 成功返回 (200)
+### 6.1 健康检查
+
+`GET /ai/health`
+
+默认会使用随机张量做一次模型推理，验证模型权重和推理链路。
+
+成功响应：
 
 ```json
 {
-  "code": 200,
-  "msg": "病人 张三 的所有记录已删除",
-  "deleted_count": 2
+  "status": "healthy",
+  "model_loaded": true
 }
 ```
 
----
+快速探活：
 
-### 4.5 删除单条检测记录
+`GET /ai/health?quick=1`
 
-- **请求方式**：`DELETE`
-- **接口地址**：`/api/client/detection/delete/{record_id}`
+说明：只检查模型对象是否已加载；容器 healthcheck 使用该模式。
 
-#### 成功返回 (200)
+### 6.2 获取模型目录列表
+
+`GET /ai/models`
+
+响应：
+
+```json
+[
+  "EGF_model"
+]
+```
+
+### 6.3 路径方式推理
+
+`POST /ai/infer`
+
+请求体：
 
 ```json
 {
-  "code": 200,
-  "msg": "检测记录已删除"
+  "file_path": {
+    "video": "/data/sample.mp4",
+    "ecg": "/data/ecg.csv",
+    "gsr": "/data/gsr.csv"
+  },
+  "fusion_method": "average"
 }
 ```
 
+校验规则：
+
+- `file_path` 必须是对象，且包含 `video/ecg/gsr`。
+- `video` 扩展名必须是 `mp4/avi/mov/mkv`。
+- `ecg/gsr` 扩展名必须是 `csv/txt/tsv`。
+- `fusion_method` 必填，且为 `average/weighted/vote`。
+
+成功响应：
+
+```json
+{
+  "pain_level": 2,
+  "prob": [0.05, 0.15, 0.6, 0.15, 0.05],
+  "fusion_method": "average",
+  "details": {
+    "ecg": {"pain_level": 2, "prob": [0.04, 0.12, 0.65, 0.14, 0.05]},
+    "gsr": {"pain_level": 1, "prob": [0.08, 0.42, 0.35, 0.1, 0.05]},
+    "facial": {"pain_level": 3, "prob": [0.03, 0.08, 0.2, 0.55, 0.14]}
+  }
+}
+```
+
+### 6.4 上传方式推理
+
+`POST /ai/infer-upload`
+
+Content-Type：`multipart/form-data`
+
+字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| video | file | 是 | `mp4/avi/mov/mkv` |
+| ecg | file | 是 | `csv/txt/tsv`，需包含 `ecg` 列 |
+| gsr | file | 是 | `csv/txt/tsv`，需包含 `gsr` 列 |
+| fusion_method | string | 是 | `average/weighted/vote` |
+
+上传文件会保存到临时目录，并使用服务端生成的安全文件名，不使用用户传入路径。
+
+失败响应示例：
+
+| 状态码 | 示例 |
+|--------|------|
+| 400 | `{"error":"Missing required files"}` |
+| 400 | `{"error":"缺少 fusion_method"}` |
+| 400 | `{"error":"视频格式不支持，请上传 mp4/avi/mov/mkv"}` |
+| 500 | `{"error":"ECG 信号为空或无法读取"}` |
+
 ---
 
-### 4.6 测试接口（仅开发联调）
+## 7. 数据字段说明
 
-- **请求方式**：`POST`
-- **接口地址**：`/api/client/test/save_detection`
-- **说明**：不调用 AI，直接向数据库写入模拟检测记录
+### 7.1 DetectionRecord
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | int | 检测记录 ID |
+| user_id | int | 创建记录的用户 ID |
+| patient_id | string | 病人姓名或标识，最长 80 字符 |
+| detect_results | float[] | 当前保存融合后的疼痛等级列表 |
+| detect_time | string | `YYYY-MM-DD HH:MM:SS` |
+| medical_advice | string | 医嘱/摘要，目前保存疼痛等级和概率分布 |
+
+### 7.2 AI 推理结果
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| pain_level | int | 融合预测疼痛等级，范围 `0-4` |
+| prob | float[] | 五分类概率分布 |
+| fusion_method | string | 本次使用的融合方法 |
+| details.ecg | object | ECG 子模型预测 |
+| details.gsr | object | GSR 子模型预测 |
+| details.facial | object | 面部视频子模型预测 |
+
+疼痛等级：`0=无疼痛`，`1=轻度疼痛`，`2=中度疼痛`，`3=重度疼痛`，`4=剧烈疼痛`。

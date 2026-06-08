@@ -3,13 +3,13 @@
 同时使用ECG、GSR和Facial三个模型进行预测，并融合结果
 """
 import logging
+import sys
 
 import torch
 import numpy as np
 from .model import PainAttnNet, FacialVideoEncoder, get_facial_transform
 
 # 解决ConfigParser导入冲突问题
-import sys
 from . import config_parser
 
 # 将内置的parser模块替换为自己的config_parser模块
@@ -21,7 +21,7 @@ class FusionPainPredictor:
     结合ECG、GSR和Facial三个模型的预测结果
     """
     
-    def __init__(self, ecg_model_path, gsr_model_path, facial_model_path, num_classes=5, device='cuda'):
+    def __init__(self, ecg_model_path, gsr_model_path, facial_model_path, num_classes=5, device=None):
         """
         初始化融合预测器
         
@@ -32,7 +32,10 @@ class FusionPainPredictor:
             num_classes: 分类数量（默认5）
             device: 运行设备（'cpu' 或 'cuda'）
         """
-        self.device = torch.device(device if torch.cuda.is_available() else 'cpu')
+        requested_device = device or "cuda"
+        if requested_device == "cuda" and not torch.cuda.is_available():
+            requested_device = "cpu"
+        self.device = torch.device(requested_device)
         self.num_classes = num_classes
         self.facial_transform = get_facial_transform()
         

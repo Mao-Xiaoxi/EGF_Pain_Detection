@@ -1,10 +1,19 @@
 """管理员 API：用户管理、全局病人与检测记录。"""
 
 from flask import Blueprint, request, jsonify
+from werkzeug.security import generate_password_hash
+
+from config.config import Config
 from ..db.base import db
 from ..models.user_model import User, DetectionRecord
 from ..core.auth_jwt import admin_required
-from ..services.detection_service import group_records_by_patient
+from ..services.detection_service import group_records_by_patient, format_detection_record
+from ..utils.validators import (
+    USERNAME_MAX_LENGTH,
+    normalize_text,
+    require_text,
+    validate_role,
+)
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/api/admin')
 
@@ -33,15 +42,17 @@ def get_all_users():
 @admin_bp.route('/user/change-role/<int:user_id>', methods=['POST'])
 @admin_required  
 def change_user_role(user_id):
-    data = request.get_json()
-    new_role = data.get('role')
+    data = request.get_json(silent=True) or {}
+    new_role = normalize_text(data.get('role'))
+    role_err = validate_role(new_role)
+    if role_err:
+        return jsonify(code=400, msg=role_err), 400
 
-    if new_role not in [User.ROLE_ADMIN, User.ROLE_CLIENT, User.ROLE_PENDING]:
-        return jsonify(code=400, msg="无效角色"), 400
-
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return jsonify(code=404, msg="用户不存在"), 404
+    if user.username == Config.DEFAULT_ADMIN_USERNAME and new_role != User.ROLE_ADMIN:
+        return jsonify(code=403, msg="禁止修改默认管理员账号角色"), 403
 
     user.role = new_role
     db.session.commit()
@@ -54,9 +65,11 @@ def change_user_role(user_id):
 @admin_bp.route('/user/delete/<int:user_id>', methods=['DELETE'])
 @admin_required 
 def delete_user(user_id):
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return jsonify(code=404, msg="用户不存在"), 404
+    if user.username == Config.DEFAULT_ADMIN_USERNAME:
+        return jsonify(code=403, msg="禁止删除默认管理员账号"), 403
 
     db.session.delete(user)
     db.session.commit()
@@ -69,20 +82,22 @@ def delete_user(user_id):
 @admin_bp.route('/user/create', methods=['POST'])
 @admin_required
 def create_user():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
 
-    if not data or 'username' not in data or 'password' not in data:
-        return jsonify(code=400, msg="参数缺失：username / password"), 400
+    username, err = require_text(data, "username", max_length=USERNAME_MAX_LENGTH)
+    if err:
+        return jsonify(code=400, msg=err), 400
+    password, err = require_text(data, "password")
+    if err:
+        return jsonify(code=400, msg=err), 400
 
-    username = data.get('username').strip()
-    password = data.get('password').strip()
-    role = data.get('role', User.ROLE_PENDING).strip()
-    if role not in [User.ROLE_ADMIN, User.ROLE_CLIENT, User.ROLE_PENDING]:
-        return jsonify(code=400, msg="无效角色，仅支持：admin/client/pending"), 400
+    role = normalize_text(data.get('role')) or User.ROLE_PENDING
+    role_err = validate_role(role)
+    if role_err:
+        return jsonify(code=400, msg=role_err), 400
     if User.query.filter_by(username=username).first():
         return jsonify(code=409, msg="用户名已存在"), 409
 
-    from werkzeug.security import generate_password_hash
     password_hash = generate_password_hash(password)
 
     new_user = User(
@@ -143,13 +158,7 @@ def get_latest_5_detections():
     )
 
     result = [
-        {
-            "patient_id": record.patient_id,
-            "doctor": (record.user.username if record.user else "未知医生"),
-            "detect_results": record.detect_results,
-            "medical_advice": record.medical_advice,
-            "detect_time": record.detect_time.strftime("%Y-%m-%d %H:%M:%S"),
-        }
+        format_detection_record(record, include_doctor=True)
         for record in latest_records
     ]
 

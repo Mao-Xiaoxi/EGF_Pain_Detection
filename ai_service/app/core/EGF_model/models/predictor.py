@@ -1,9 +1,12 @@
 """疼痛预测封装：整合 ECG/GSR/视频多模态推理。"""
 
-from .fusion_predict import FusionPainPredictor
 import os
 
+from .fusion_predict import FusionPainPredictor
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_FUSION_METHOD = "average"
+
 
 class PainPredictor:
     """
@@ -12,12 +15,22 @@ class PainPredictor:
     """
     def __init__(self, device=None):
         self.model = FusionPainPredictor(
-            ecg_model_path=os.path.join(BASE_DIR,"../pt/ecg_model_best.pth"),
-            gsr_model_path=os.path.join(BASE_DIR,"../pt/gsr_model_best.pth"),
-            facial_model_path=os.path.join(BASE_DIR,"../pt/facial_video_encoder.pth"),
+            ecg_model_path=os.path.join(BASE_DIR, "../pt/ecg_model_best.pth"),
+            gsr_model_path=os.path.join(BASE_DIR, "../pt/gsr_model_best.pth"),
+            facial_model_path=os.path.join(BASE_DIR, "../pt/facial_video_encoder.pth"),
             num_classes=5,
             device=device
         )
+
+    @staticmethod
+    def _validate_modalities(ecg, gsr, video):
+        """在进入模型前检查三模态数据，给调用方返回明确错误。"""
+        if ecg.size == 0:
+            raise ValueError("ECG 信号为空或无法读取")
+        if gsr.size == 0:
+            raise ValueError("GSR 信号为空或无法读取")
+        if video.size == 0:
+            raise ValueError("视频未提取到有效人脸帧")
 
     def predict(self, video_path, ecg_csv_path, gsr_csv_path, fusion_method):
         """
@@ -40,6 +53,7 @@ class PainPredictor:
         ecg = read_ecg(ecg_csv_path)
         gsr = read_gsr(gsr_csv_path)
         video = read_video(video_path)
+        self._validate_modalities(ecg, gsr, video)
 
         ecg_batch = ecg.reshape(1, 1, -1)
         gsr_batch = gsr.reshape(1, 1, -1)
@@ -76,7 +90,7 @@ class PainPredictor:
                 video_path=sample["video"],
                 ecg_csv_path=sample["ecg"],
                 gsr_csv_path=sample.get("gsr"),
-                fusion_method=sample.get("fusion_method")
+                fusion_method=sample.get("fusion_method", DEFAULT_FUSION_METHOD)
             )
             res["sample_id"] = sample.get("id", "unknown")
             results.append(res)

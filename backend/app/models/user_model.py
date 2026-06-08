@@ -3,6 +3,7 @@
 from datetime import datetime
 from ..db.base import db
 
+
 class User(db.Model):
     __tablename__ = 'pm_users'
     __table_args__ = {'extend_existing': True}
@@ -10,8 +11,8 @@ class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
     password_hash = db.Column(db.String(256), nullable=False)
-    role = db.Column(db.String(20), default='pending', nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    role = db.Column(db.String(20), default='pending', nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     
     ROLE_ADMIN = 'admin'
     ROLE_CLIENT = 'client'
@@ -29,12 +30,13 @@ class DetectionRecord(db.Model):
         nullable=False,
         index=True
     )
-    patient_id = db.Column(db.String(8), nullable=False)
+    # patient_id 保存前端传入的病人姓名/标识；长度预留给院内编号或中文姓名组合。
+    patient_id = db.Column(db.String(80), nullable=False, index=True)
     
     detect_results = db.Column(
         db.ARRAY(db.Float),
         nullable=False,
-        default=[]
+        default=list
     )
     
     detect_time = db.Column(

@@ -1,8 +1,8 @@
 # EGF 系统测试报告
 
-**执行日期**：2026-05-30  
-**执行环境**：macOS，`./scripts/run-tests.sh`（AI 本地 + 后端 Docker + 前端 Vitest）  
-**说明**：完整 31 项用例需在 Docker 内跑后端集成测试；本地仅 SQLite 时后端 8 项会跳过。
+**执行日期**：2026-06-08
+**执行环境**：macOS，本地 Python/Vitest；后端未连接 PostgreSQL，数据库集成用例按夹具跳过。
+**说明**：完整后端集成测试需在 Docker/PostgreSQL 环境执行 `./scripts/run-tests.sh`。
 
 ---
 
@@ -10,17 +10,17 @@
 
 | 子系统 | 计划用例 | 通过 | 失败 | 跳过 | 通过率 |
 |--------|----------|------|------|------|--------|
-| 后端 `backend` | 13 | 13 | 0 | 0 | 100% |
-| AI `ai_service` | 6 | 6 | 0 | 0 | 100% |
+| 后端 `backend` | 20 | 12 | 0 | 8 | 已执行 100% |
+| AI `ai_service` | 14 | 14 | 0 | 0 | 100% |
 | 前端 `frontend` | 12 | 12 | 0 | 0 | 100% |
-| **合计** | **31** | **31** | **0** | **0** | **100%** |
+| **合计** | **46** | **38** | **0** | **8** | **已执行 100%** |
 
 **最近一次输出摘要**：
 
 ```
-AI:     6 passed in 0.00s
-Backend: 13 passed, 0 warnings in ~1.1s  (Docker + PostgreSQL)
-Frontend: 12 passed (Vitest)
+AI:       14 passed in 0.36s
+Backend: 12 passed, 8 skipped in 0.55s  (本地无 PostgreSQL)
+Frontend: 12 passed in 335ms (Vitest)
 ```
 
 ---
@@ -40,16 +40,17 @@ docker compose run --rm --no-deps backend sh -c \
 
 ```bash
 cd backend && PYTHONPATH=. python -m pytest tests/ -q
-# 预期：5 passed, 8 skipped
+# 本次结果：12 passed, 8 skipped
 ```
 
-### 2.1 全部通过用例（Docker）
+### 2.1 本次执行用例（本地）
 
 | 模块 | 用例 | 结果 |
 |------|------|------|
 | `test_auth_api.py` | 登录参数、未知用户、注册登录流、pending 不死循环、无 Token 访问 | ✅ ×5 |
 | `test_detection_service.py` | 病人分组、含医生名、医生端格式化 | ✅ ×3 |
-| `test_robustness.py` | 404、健康检查、非法 fusion、AI 超时/断连 | ✅ ×5 |
+| `test_robustness.py` | 404、健康检查、非法 fusion、AI 超时/断连、非 JSON、缺字段 | ✅/跳过 |
+| `test_validators.py` | 文本清洗、角色枚举、病人标识长度、融合方法 | ✅ ×5 |
 
 ### 2.2 已修复问题
 
@@ -70,7 +71,8 @@ cd ai_service && PYTHONPATH=. python -m pytest tests/ -q
 
 | 编号 | 用例 | 结果 |
 |------|------|------|
-| AI-01-1 ~ AI-01-6 | fusion / 上传文件校验 | ✅ 全部 PASS |
+| AI-01 | fusion / 上传文件 / 路径对象 / 安全文件名校验 | ✅ PASS |
+| AI-02 | ECG/GSR 读取、缺列、空数值错误 | ✅ PASS |
 
 ---
 
@@ -103,7 +105,7 @@ cd frontend && npm run test
 
 **后续建议**：
 
-1. CI 中固定执行 `./scripts/run-tests.sh`。  
+1. CI 中固定执行 `./scripts/run-tests.sh`。
 2. 补充 1～2 个 E2E（登录 → 上传 → 查看结果）。
 
 ---

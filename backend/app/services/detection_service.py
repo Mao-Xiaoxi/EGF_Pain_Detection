@@ -1,9 +1,19 @@
 """检测记录相关的可复用查询与聚合逻辑。"""
 
 from collections import defaultdict
-from typing import Iterable, List, Dict, Any, Optional
+from datetime import datetime
+from typing import Iterable, List, Dict, Any
 
 from ..models.user_model import DetectionRecord
+
+DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+
+def _format_datetime(value: datetime) -> str:
+    """统一 API 时间格式；数据库字段为非空，此处保留兜底便于测试构造对象。"""
+    if not value:
+        return ""
+    return value.strftime(DATETIME_FORMAT)
 
 
 def group_records_by_patient(
@@ -23,13 +33,14 @@ def group_records_by_patient(
         patient_map[record.patient_id].append(record)
 
     result: List[Dict[str, Any]] = []
-    for patient_id, patient_records in patient_map.items():
+    for patient_id in sorted(patient_map):
+        patient_records = patient_map[patient_id]
         sorted_records = sorted(patient_records, key=lambda r: r.detect_time)
         item: Dict[str, Any] = {
             "patient_id": patient_id,
             "total_result": [r.detect_results for r in sorted_records],
             "detect_time": [
-                r.detect_time.strftime("%Y-%m-%d %H:%M:%S") for r in sorted_records
+                _format_datetime(r.detect_time) for r in sorted_records
             ],
         }
         if include_doctor:
@@ -51,7 +62,7 @@ def format_detection_record(
         "patient_id": record.patient_id,
         "detect_results": record.detect_results,
         "medical_advice": record.medical_advice,
-        "detect_time": record.detect_time.strftime("%Y-%m-%d %H:%M:%S"),
+        "detect_time": _format_datetime(record.detect_time),
     }
     if include_doctor:
         doctor = record.user

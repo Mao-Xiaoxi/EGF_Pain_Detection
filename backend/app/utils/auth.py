@@ -35,6 +35,10 @@ def get_user_by_patient_id(patient_id: str):
 
 
 def register_patient(patient_id: str, password: str, name: str = "未知", role: str = "pending"):
+    """注册用户。
+
+    ``name`` 保留给历史调用方，目前用户表未单独存储姓名；避免移除参数导致旧代码失效。
+    """
     if get_user_by_patient_id(patient_id):
         return False, "用户名已存在"
 

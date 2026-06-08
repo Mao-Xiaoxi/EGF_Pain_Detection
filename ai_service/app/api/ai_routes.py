@@ -9,7 +9,12 @@ import numpy as np
 from flask import Blueprint, jsonify, request
 
 from ..core.EGF_model.models.predictor import PainPredictor
-from ..utils.validators import validate_fusion_method, validate_upload_files
+from ..utils.validators import (
+    safe_upload_filename,
+    validate_fusion_method,
+    validate_path_payload,
+    validate_upload_files,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -65,8 +70,13 @@ def infer():
     file_path = data.get("file_path")
     fusion_method = data.get("fusion_method")
 
-    if not file_path:
-        return jsonify({"error": "Missing file_path"}), 400
+    path_err = validate_path_payload(file_path)
+    if path_err:
+        return jsonify({"error": path_err}), 400
+
+    fusion_err = validate_fusion_method(fusion_method)
+    if fusion_err:
+        return jsonify({"error": fusion_err}), 400
 
     try:
         result = predictor.predict(
@@ -104,9 +114,18 @@ def infer_upload():
             return jsonify({"error": file_err}), 400
 
         with tempfile.TemporaryDirectory() as temp_dir:
-            video_path = os.path.join(temp_dir, video_file.filename)
-            ecg_path = os.path.join(temp_dir, ecg_file.filename)
-            gsr_path = os.path.join(temp_dir, gsr_file.filename)
+            video_path = os.path.join(
+                temp_dir,
+                safe_upload_filename("video", video_file.filename),
+            )
+            ecg_path = os.path.join(
+                temp_dir,
+                safe_upload_filename("ecg", ecg_file.filename),
+            )
+            gsr_path = os.path.join(
+                temp_dir,
+                safe_upload_filename("gsr", gsr_file.filename),
+            )
             video_file.save(video_path)
             ecg_file.save(ecg_path)
             gsr_file.save(gsr_path)

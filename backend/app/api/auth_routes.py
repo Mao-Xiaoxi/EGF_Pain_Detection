@@ -1,6 +1,9 @@
 """认证 API：登录、注册、刷新令牌、登出与角色分配。"""
 
 from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt, create_refresh_token
+
+from config.config import Config
 from ..utils.auth import (
     TOKEN_BLACKLIST,
     hash_password,
@@ -8,12 +11,17 @@ from ..utils.auth import (
     create_access_token_for_user,
     get_user_by_patient_id,
     register_patient,
-    get_current_user,
 )
 from ..core.auth_jwt import admin_required
 from ..db.base import db
 from ..models.user_model import User
-from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt, create_refresh_token
+from ..utils.validators import (
+    PATIENT_ID_MAX_LENGTH,
+    USERNAME_MAX_LENGTH,
+    normalize_text,
+    require_text,
+    validate_role,
+)
 
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/api/auth')
@@ -33,21 +41,23 @@ def refresh_token():
 @auth_bp.route('/login', methods=['POST'])
 def login():
     data = request.get_json(silent=True) or {}
-    if 'username' not in data or 'password' not in data:
-        return jsonify(code=400, msg="参数错误"), 400
+    username, err = require_text(data, "username", max_length=USERNAME_MAX_LENGTH)
+    if err:
+        return jsonify(code=400, msg=err), 400
+    password, err = require_text(data, "password")
+    if err:
+        return jsonify(code=400, msg=err), 400
 
-    username = data['username']
-    password = data['password']
     user = get_user_by_patient_id(username)
 
     if not user:
-        return jsonify(code=402, role='unknow'), 401
+        return jsonify(code=401, role='unknown', msg="用户名或密码错误"), 401
 
     hashed_password = user.password_hash
     role = user.role
 
     if not verify_password(password, hashed_password):
-        return jsonify(code=401, role='unknow'), 401
+        return jsonify(code=401, role='unknown', msg="用户名或密码错误"), 401
 
     access_token = create_access_token_for_user(username, {"role": role})
     refresh_token = create_refresh_token(identity=username, additional_claims={"role": role})
@@ -75,25 +85,29 @@ def login():
 @jwt_required(optional=True)
 def register():
     data = request.get_json(silent=True) or {}
-    if 'username' not in data or 'password' not in data:
-        return jsonify(code=400, msg="参数错误"), 400
+    username, err = require_text(data, "username", max_length=PATIENT_ID_MAX_LENGTH)
+    if err:
+        return jsonify(code=400, msg=err), 400
+    password, err = require_text(data, "password")
+    if err:
+        return jsonify(code=400, msg=err), 400
 
     name = data.get('name', '未知')
-    requested_role = data.get('role', 'pending')
+    requested_role = normalize_text(data.get('role')) or User.ROLE_PENDING
     
     current_user = get_jwt_identity()
     jwt_data = get_jwt()
     current_role = jwt_data.get("role", "pending")
     
-    if requested_role in ['admin', 'client']:
+    if requested_role in [User.ROLE_ADMIN, User.ROLE_CLIENT]:
         if not current_user or current_role != 'admin':
             return jsonify(code=403, msg="无权限设置角色，请等待管理员分配"), 403
         role = requested_role
     else:
-        role = 'pending'
+        role = User.ROLE_PENDING
 
-    encrypted_password = hash_password(data['password'])
-    success, msg = register_patient(data['username'], encrypted_password, name, role)
+    encrypted_password = hash_password(password)
+    success, msg = register_patient(username, encrypted_password, name, role)
     if success:
         return jsonify(code=200, msg=msg), 200
     return jsonify(code=400, msg=msg), 400
@@ -130,16 +144,16 @@ def check_permission():
 @admin_required
 def assign_role():
     data = request.get_json(silent=True) or {}
-    if 'username' not in data or 'role' not in data:
-        return jsonify(code=400, msg="参数错误：需要 username 和 role"), 400
+    target_username, err = require_text(data, "username", max_length=USERNAME_MAX_LENGTH)
+    if err:
+        return jsonify(code=400, msg=err), 400
 
-    target_username = data['username']
-    new_role = data['role']
+    new_role = normalize_text(data.get('role'))
+    role_err = validate_role(new_role, allow_pending=False)
+    if role_err:
+        return jsonify(code=400, msg=role_err), 400
     
-    if new_role not in ['admin', 'client']:
-        return jsonify(code=400, msg="无效的角色，可选值：admin, client"), 400
-    
-    if target_username == 'admin':
+    if target_username == Config.DEFAULT_ADMIN_USERNAME:
         return jsonify(code=403, msg="禁止修改管理员账号角色"), 403
 
     user = get_user_by_patient_id(target_username)
@@ -159,7 +173,14 @@ def assign_role():
 @admin_required
 def get_pending_users():
     users = User.query.filter_by(role='pending').all()
-    pending_list = [{'id': u.id, 'username': u.username, 'created_at': u.created_at} for u in users]
+    pending_list = [
+        {
+            'id': u.id,
+            'username': u.username,
+            'created_at': u.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        for u in users
+    ]
     
     return jsonify(
         code=200,

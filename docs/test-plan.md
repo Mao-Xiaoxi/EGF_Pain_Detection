@@ -24,13 +24,15 @@
 |------|------|------|------|------|
 | BE-01 | 认证 API | `test_auth_api.py` | 集成 | 登录参数校验、注册登录流、pending 用户访问 `/api/client/patients` |
 | BE-02 | 检测服务 | `test_detection_service.py` | 单元 | 病人记录分组排序、医生字段、格式化输出 |
-| BE-03 | 鲁棒性 | `test_robustness.py` | 混合 | 404、健康检查 Mock、非法 fusion_method、AI 超时/断连 |
+| BE-03 | 鲁棒性 | `test_robustness.py` | 混合 | 404、健康检查 Mock、非法 fusion_method、AI 超时/断连、AI 非 JSON/缺字段 |
+| BE-04 | 参数校验 | `test_validators.py` | 单元 | 文本清洗、角色枚举、病人标识长度、融合方法 |
 
 ### 2.2 AI 服务（`ai_service/tests/`）
 
 | 编号 | 模块 | 文件 | 类型 | 说明 |
 |------|------|------|------|------|
-| AI-01 | 上传校验 | `test_validators.py` | 单元 | fusion_method、视频/CSV 扩展名校验 |
+| AI-01 | 上传与路径校验 | `test_validators.py` | 单元 | fusion_method、视频/CSV 扩展名、安全临时文件名、路径对象校验 |
+| AI-02 | 信号读取 | `test_signal_readers.py` | 单元 | ECG/GSR 列读取、非数值过滤、缺列/空列错误 |
 
 ### 2.3 前端（`frontend/tests/`）
 
@@ -94,7 +96,9 @@ docker compose run --rm backend sh -c \
 | pending 用户可进医生端 | 路由守卫 + API | FE-01, BE-04 |
 | 无 Token 访问受保护 API 返回 401 | API | BE-05 |
 | 非法 fusion_method 返回 400 | API + AI | BE-06, AI-01 |
-| AI 服务超时/断连有明确错误 | 单元 Mock | BE-07, BE-08 |
+| AI 服务超时/断连/异常响应有明确错误 | 单元 Mock | BE-07, BE-08 |
+| 上传文件名不参与临时路径拼接 | 单元 | AI-01 |
+| ECG/GSR 缺列或空列有明确错误 | 单元 | AI-02 |
 | 未知路由返回 404 JSON | API | BE-09 |
 | 健康检查不依赖全量推理（quick） | 运维 | 手动 `GET /ai/health?quick=1` |
 | 前端列表请求防并发重入 | 代码审查 | ClientView `fetchInFlight` |

@@ -1,13 +1,16 @@
 """面部视频帧读取与预处理。"""
 
+import logging
+
 import numpy as np
 from .facecrop import extract_face_tensors
+
+logger = logging.getLogger(__name__)
 
 
 def read_video(video_path, frames=75, size=224):
     """
-    提取人脸
-    输出(frames, 3, 224, 224) 格式
+    提取人脸并输出 ``(frames, 3, 224, 224)`` 格式数组。
     """
     # 按帧数估算时长（30fps）
     total_seconds = frames / 30
@@ -29,6 +32,10 @@ def read_video(video_path, frames=75, size=224):
         std = np.array([0.229, 0.224, 0.225]).reshape(1, 3, 1, 1)
 
         face_np = face_tensor.cpu().numpy()
+        if len(face_np) == 0:
+            logger.warning("视频未提取到有效人脸帧: %s", video_path)
+            return np.array([], dtype="float32")
+
         face_np = face_np * std + mean
         face_np = np.clip(face_np, 0, 1)
 
@@ -41,9 +48,8 @@ def read_video(video_path, frames=75, size=224):
 
         return face_np.astype("float32")
 
-    else:
-        print(f"视频人脸提取失败，请检查文件：{video_path}")
-        return np.array([])
+    logger.warning("视频人脸提取失败，请检查文件: %s", video_path)
+    return np.array([], dtype="float32")
 
 if __name__ == "__main__":
     video_path = r"../uploads/1.mp4"

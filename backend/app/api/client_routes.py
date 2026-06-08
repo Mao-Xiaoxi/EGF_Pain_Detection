@@ -10,10 +10,13 @@ from ..db.base import db
 from ..models.user_model import DetectionRecord
 from ..services.ai_client import AIServiceError, infer_upload
 from ..services.detection_service import group_records_by_patient, format_detection_record
+from ..utils.validators import (
+    PATIENT_ID_MAX_LENGTH,
+    normalize_text,
+    validate_fusion_method,
+)
 
 logger = logging.getLogger(__name__)
-
-ALLOWED_FUSION_METHODS = frozenset({"average", "weighted", "vote"})
 
 # 客户端蓝图
 client_bp = Blueprint('client', __name__, url_prefix='/api/client')
@@ -24,7 +27,12 @@ client_bp = Blueprint('client', __name__, url_prefix='/api/client')
 @client_bp.route('/detection/history', methods=['GET'])
 @token_required  # 必须登录
 def get_detection_history(current_user):
-    records = DetectionRecord.query.filter_by(user_id=current_user.id).order_by(DetectionRecord.detect_time.desc()).all()
+    records = (
+        DetectionRecord.query
+        .filter_by(user_id=current_user.id)
+        .order_by(DetectionRecord.detect_time.desc())
+        .all()
+    )
 
     result = [format_detection_record(r) for r in records]
     return jsonify(code=200, data=result)
@@ -82,19 +90,28 @@ def detect_and_save(current_user):
         video = request.files.get('video')
         ecg = request.files.get('ecg')
         gsr = request.files.get('gsr')
-        fusion_method = request.form.get('fusion_method', 'average')
-        
-        patient_name = request.form.get('patient_name', '').strip()
+        fusion_method = normalize_text(request.form.get('fusion_method')) or 'average'
+        patient_name = normalize_text(request.form.get('patient_name'))
 
         if not video or not ecg or not gsr:
             return jsonify(code=400, msg="请上传全部文件"), 400
         if not patient_name:
             return jsonify(code=400, msg="请输入病人姓名"), 400
-        if fusion_method not in ALLOWED_FUSION_METHODS:
-            return jsonify(code=400, msg="无效的 fusion_method"), 400
+        if len(patient_name) > PATIENT_ID_MAX_LENGTH:
+            return jsonify(
+                code=400,
+                msg=f"patient_name 长度不能超过 {PATIENT_ID_MAX_LENGTH} 个字符",
+            ), 400
+        fusion_err = validate_fusion_method(fusion_method)
+        if fusion_err:
+            return jsonify(code=400, msg=fusion_err), 400
 
         files = {
-            "video": (video.filename, video.read(), video.content_type or "application/octet-stream"),
+            "video": (
+                video.filename,
+                video.read(),
+                video.content_type or "application/octet-stream",
+            ),
             "ecg": (ecg.filename, ecg.read(), ecg.content_type or "text/csv"),
             "gsr": (gsr.filename, gsr.read(), gsr.content_type or "text/csv"),
         }
@@ -103,11 +120,16 @@ def detect_and_save(current_user):
         logger.info("调用 AI 服务进行疼痛推理 patient=%s", patient_name)
         ai_result = infer_upload(files, form_data)
         pain_level = ai_result.get("pain_level", 0)
+        prob = ai_result.get("prob")
         record = DetectionRecord(
             user_id=current_user.id,
             patient_id=patient_name, 
             detect_results=[float(pain_level)],
-            medical_advice=f"疼痛等级: {pain_level}",
+            medical_advice=(
+                f"疼痛等级: {pain_level}；概率分布: {prob}"
+                if prob
+                else f"疼痛等级: {pain_level}"
+            ),
         )
         
         db.session.add(record)
