@@ -1,3 +1,5 @@
+<!-- 工作台内 Tab 面板切换过渡动画组件。 -->
+
 <template>
   <transition :name="panelTransition" mode="out-in">
     <slot />

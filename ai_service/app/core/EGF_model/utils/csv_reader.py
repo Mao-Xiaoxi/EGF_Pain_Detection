@@ -1,3 +1,5 @@
+"""ECG/GSR CSV 信号读取与预处理。"""
+
 import pandas as pd
 
 def read_ecg(csv_path):

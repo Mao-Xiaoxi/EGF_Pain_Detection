@@ -1,3 +1,5 @@
+"""数据模型：用户 User 与检测记录 DetectionRecord。"""
+
 from datetime import datetime
 from ..db.base import db
 

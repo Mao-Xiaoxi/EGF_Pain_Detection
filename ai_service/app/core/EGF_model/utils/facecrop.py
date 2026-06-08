@@ -1,3 +1,5 @@
+"""视频中人脸检测与裁剪。"""
+
 import os
 import cv2
 import torch

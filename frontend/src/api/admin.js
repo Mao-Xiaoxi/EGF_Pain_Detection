@@ -1,3 +1,5 @@
+/** 管理员 API：用户与病人数据管理。 */
+
 // src/api/admin.js
 import api from '@/utils/http'
 

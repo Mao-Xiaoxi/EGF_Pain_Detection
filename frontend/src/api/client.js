@@ -1,3 +1,5 @@
+/** 医生端 API：病人列表与检测推理上传。 */
+
 import { api, uploadApi } from '@/utils/http'
 
 export function getMyPatients() {

@@ -1,3 +1,5 @@
+"""AI 上传参数校验单元测试。"""
+
 import importlib.util
 from pathlib import Path
 

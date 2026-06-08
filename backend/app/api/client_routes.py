@@ -1,3 +1,5 @@
+"""医生端 API：病人列表、检测历史、上传推理。"""
+
 import logging
 from datetime import datetime
 

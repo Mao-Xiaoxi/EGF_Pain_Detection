@@ -1,3 +1,5 @@
+"""健康检查 API：数据库与 AI 服务连通性探活。"""
+
 import logging
 
 import requests

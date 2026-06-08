@@ -1,3 +1,5 @@
+"""认证 API：登录、注册、刷新令牌、登出与角色分配。"""
+
 from flask import Blueprint, request, jsonify
 from ..utils.auth import (
     TOKEN_BLACKLIST,

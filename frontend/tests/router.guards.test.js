@@ -1,3 +1,5 @@
+/** 路由权限守卫单元测试。 */
+
 import { describe, it, expect } from 'vitest'
 import {
   canAccessDashboard,

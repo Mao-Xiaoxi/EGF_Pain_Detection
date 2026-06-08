@@ -1,3 +1,5 @@
+"""Flask 后端启动入口：初始化应用并通过 SocketIO 监听 5000 端口。"""
+
 import logging
 import warnings
 

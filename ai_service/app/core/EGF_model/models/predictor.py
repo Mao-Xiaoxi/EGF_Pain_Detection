@@ -1,3 +1,5 @@
+"""疼痛预测封装：整合 ECG/GSR/视频多模态推理。"""
+
 from .fusion_predict import FusionPainPredictor
 import os
 

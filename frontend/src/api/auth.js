@@ -1,3 +1,5 @@
+/** 认证相关 API：登录、注册、刷新、登出。 */
+
 import api from '@/utils/http'
 
 /** 用户登录 */

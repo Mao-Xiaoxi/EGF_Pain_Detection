@@ -1,3 +1,5 @@
+"""认证与 pending 用户 API 集成测试。"""
+
 import json
 
 

@@ -1,9 +1,12 @@
+"""pytest  fixtures：应用上下文与测试客户端。"""
+
 import os
 
 import pytest
 
-os.environ.setdefault("SECRET_KEY", "test-secret")
-os.environ.setdefault("JWT_SECRET", "test-jwt-secret")
+# 测试环境固定密钥，避免 docker compose 注入的短 JWT_SECRET 触发 PyJWT 警告
+os.environ["SECRET_KEY"] = "test-secret-key-minimum-32-bytes!!"
+os.environ["JWT_SECRET"] = "test-jwt-secret-key-32bytes-min!!"
 os.environ.setdefault("JWT_ACCESS_TOKEN_EXPIRES", "30")
 os.environ.setdefault("JWT_REFRESH_TOKEN_EXPIRES", "7")
 os.environ.setdefault("POSTGRES_USER", "test")
@@ -38,8 +41,8 @@ def app():
     application = create_app()
     application.config.update(
         TESTING=True,
-        JWT_SECRET_KEY="test-jwt-secret",
-        SECRET_KEY="test-secret",
+        JWT_SECRET_KEY="test-jwt-secret-key-32bytes-min!!",
+        SECRET_KEY="test-secret-key-minimum-32-bytes!!",
     )
 
     try:

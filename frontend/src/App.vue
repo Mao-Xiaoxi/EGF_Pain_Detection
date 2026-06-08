@@ -1,3 +1,5 @@
+<!-- 根组件：路由视图与全站页面切换动画。 -->
+
 <template>
   <div class="route-view">
     <router-view v-slot="{ Component, route }">

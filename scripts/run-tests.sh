@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 在 Docker 内运行全量后端集成测试（推荐，与生产环境一致）
+# 一键测试脚本：AI 参数校验、Docker 后端集成测试、前端 Vitest 单元测试。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"

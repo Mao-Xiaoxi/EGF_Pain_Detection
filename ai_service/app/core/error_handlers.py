@@ -1,3 +1,5 @@
+"""AI 服务全局异常处理。"""
+
 import logging
 
 from flask import jsonify

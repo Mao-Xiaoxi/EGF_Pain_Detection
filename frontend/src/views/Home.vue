@@ -1,3 +1,5 @@
+<!-- 旧版入口页（路由已重定向至登录）。 -->
+
 <template>
   <div class="login-container">
      <img class="logo" src="/logo.png" alt="疼痛检测系统logo" />

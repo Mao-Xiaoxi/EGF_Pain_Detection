@@ -1,3 +1,5 @@
+"""面部视频帧读取与预处理。"""
+
 import numpy as np
 from .facecrop import extract_face_tensors
 

@@ -1,3 +1,5 @@
+"""管理员 API：用户管理、全局病人与检测记录。"""
+
 from flask import Blueprint, request, jsonify
 from ..db.base import db
 from ..models.user_model import User, DetectionRecord

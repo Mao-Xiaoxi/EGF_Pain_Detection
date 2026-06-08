@@ -1,3 +1,5 @@
+"""AI 服务 Flask 应用工厂。"""
+
 from flask import Flask
 from flask_cors import CORS
 

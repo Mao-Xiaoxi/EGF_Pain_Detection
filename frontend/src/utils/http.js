@@ -1,3 +1,5 @@
+/** Axios 封装：普通 API 与长超时上传 API。 */
+
 import axios from 'axios'
 import { clearAuth, getAuthHeaders, redirectToLogin } from './authToken'
 

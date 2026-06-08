@@ -1,9 +1,23 @@
+"""后端配置：数据库、JWT、AI 服务地址等环境变量。"""
+
+import hashlib
 import os
 from datetime import timedelta
 
 
+def _normalize_hmac_secret(raw: str, *, env_name: str) -> str:
+    """HS256 要求密钥至少 32 字节；过短时用 SHA256 派生，避免 PyJWT 警告且保持确定性。"""
+    encoded = raw.encode("utf-8")
+    if len(encoded) >= 32:
+        return raw
+    return hashlib.sha256(f"{env_name}:{raw}".encode("utf-8")).hexdigest()
+
+
 class Config:
-    SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key")
+    SECRET_KEY = _normalize_hmac_secret(
+        os.getenv("SECRET_KEY", "dev-secret-key-minimum-32-bytes!!"),
+        env_name="SECRET_KEY",
+    )
 
     _pg_user = os.getenv("POSTGRES_USER", "egf_user")
     _pg_password = os.getenv("POSTGRES_PASSWORD", "egf_pass")
@@ -20,7 +34,10 @@ class Config:
     UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), "../../uploads")
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024
 
-    JWT_SECRET_KEY = os.getenv("JWT_SECRET", "dev-jwt-secret-key")
+    JWT_SECRET_KEY = _normalize_hmac_secret(
+        os.getenv("JWT_SECRET", "dev-jwt-secret-key-minimum-32-bytes!!"),
+        env_name="JWT_SECRET",
+    )
     JWT_ALGORITHM = "HS256"
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(
         minutes=int(os.getenv("JWT_ACCESS_TOKEN_EXPIRES", "30"))

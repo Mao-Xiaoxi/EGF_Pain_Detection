@@ -1,3 +1,5 @@
+"""认证工具：密码哈希、Token 生成、用户注册与黑名单。"""
+
 import logging
 
 from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity

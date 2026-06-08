@@ -1,3 +1,5 @@
+<!-- 管理员后台：全局概览、病人与用户管理。 -->
+
 <template>
   <div class="server-layout">
     <!-- 左侧导航栏 -->

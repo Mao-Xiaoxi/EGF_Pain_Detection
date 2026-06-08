@@ -1,3 +1,5 @@
+"""AI 服务启动入口，监听 5001 端口。"""
+
 import logging
 import warnings
 import os

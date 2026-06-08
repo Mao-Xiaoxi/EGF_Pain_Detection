@@ -1,3 +1,5 @@
+"""AI 推理 API：健康检查、模型列表、路径/上传推理。"""
+
 import logging
 import os
 import tempfile

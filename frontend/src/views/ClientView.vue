@@ -1,3 +1,5 @@
+<!-- 医生工作台：病人管理、疼痛检测与历史记录。 -->
+
 <template>
   <div class="server-layout">
     <!-- 左侧导航栏 -->

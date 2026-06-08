@@ -1,3 +1,5 @@
+/** Vue Router 配置与登录鉴权导航守卫。 */
+
 import { createRouter, createWebHistory } from 'vue-router'
 
 import Login from '@/views/LoginView.vue'

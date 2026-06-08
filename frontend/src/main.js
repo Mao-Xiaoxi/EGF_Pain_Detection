@@ -1,3 +1,5 @@
+/** Vue 应用入口：挂载路由、Pinia 与全局样式。 */
+
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import router from '@/router'

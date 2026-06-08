@@ -1,3 +1,5 @@
+<!-- 登录/注册页：账号认证与角色跳转。 -->
+
 <template>
   <div class="login-container" @mousemove="handleMouseMove">
     <div class="cursor-light" :style="lightStyle"></div>

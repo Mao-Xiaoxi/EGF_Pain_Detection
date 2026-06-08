@@ -1,3 +1,5 @@
+/** 页面切换动画解析单元测试。 */
+
 import { describe, it, expect } from 'vitest'
 import { resolveRouteTransition } from '@/composables/useRouteTransition'
 

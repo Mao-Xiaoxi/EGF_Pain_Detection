@@ -1,3 +1,5 @@
+"""Flask 应用工厂：注册蓝图、扩展、默认管理员与数据库。"""
+
 import logging
 
 from flask import Flask

@@ -1,3 +1,5 @@
+/** Pinia 用户状态：Token、角色与本地持久化。 */
+
 import { defineStore } from 'pinia'
 
 export const useUserStore = defineStore('user', {
